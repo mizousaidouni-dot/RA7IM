@@ -49,7 +49,7 @@ _proxy_list = []
 _proxy_lock = threading.Lock()
 _proxy_idx = 0
 
-_keys_lock = threading.Lock()
+_keys_lock = threading.RLock()
 _used_names = set()
 _used_lock = threading.Lock()
 
@@ -90,6 +90,13 @@ def _default_keys_data():
     }
 
 
+def save_keys_data_unlocked(data):
+    tmp_file = KEYS_FILE + ".tmp"
+    with open(tmp_file, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_file, KEYS_FILE)
+
+
 def load_keys_data():
     with _keys_lock:
         if not os.path.exists(KEYS_FILE):
@@ -104,16 +111,6 @@ def load_keys_data():
             return data
         except Exception:
             return _default_keys_data()
-
-
-def save_keys_data_unlocked(data):
-    with open(KEYS_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-def save_keys_data(data):
-    with _keys_lock:
-        save_keys_data_unlocked(data)
 
 
 def get_client_fingerprint():
@@ -605,24 +602,24 @@ def api_login():
             session.clear()
             session["role"] = "owner"
             return jsonify({"ok": True, "session": current_session_info()})
-        return jsonify({"ok": False, "error": "بيانات دخول المالك غير صحيحة."}), 401
+        return jsonify({"ok": False, "error": "Ø¨ÙØ§ÙØ§Øª Ø¯Ø®ÙÙ Ø§ÙÙØ§ÙÙ ØºÙØ± ØµØ­ÙØ­Ø©."}), 401
 
     code = str(payload.get("key", "")).strip().upper()
     if not code:
-        return jsonify({"ok": False, "error": "أدخل كلمة السر / المفتاح أولاً."}), 400
+        return jsonify({"ok": False, "error": "Ø£Ø¯Ø®Ù ÙÙÙØ© Ø§ÙØ³Ø± / Ø§ÙÙÙØªØ§Ø­ Ø£ÙÙØ§Ù."}), 400
 
     fp = get_client_fingerprint()
     with _keys_lock:
         data = load_keys_data()
         entry = data["keys"].get(code)
         if not entry or not entry.get("active", True):
-            return jsonify({"ok": False, "error": "كلمة السر غير صالحة أو متوقفة."}), 403
+            return jsonify({"ok": False, "error": "ÙÙÙØ© Ø§ÙØ³Ø± ØºÙØ± ØµØ§ÙØ­Ø© Ø£Ù ÙØªÙÙÙØ©."}), 403
 
         max_users = max(1, int(entry.get("max_users", 1)))
         used_users = list(entry.get("used_users") or [])
         if fp not in used_users:
             if len(used_users) >= max_users:
-                return jsonify({"ok": False, "error": f"اكتمل العدد المسموح لهذه الكلمة ({max_users} أشخاص)."}), 403
+                return jsonify({"ok": False, "error": f"Ø§ÙØªÙÙ Ø§ÙØ¹Ø¯Ø¯ Ø§ÙÙØ³ÙÙØ­ ÙÙØ°Ù Ø§ÙÙÙÙØ© ({max_users} Ø£Ø´Ø®Ø§Øµ)."}), 403
             used_users.append(fp)
             entry["used_users"] = used_users
             save_keys_data_unlocked(data)
@@ -643,7 +640,7 @@ def api_logout():
 def api_owner_list_keys():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     data = load_keys_data()
     items = []
@@ -667,7 +664,7 @@ def api_owner_list_keys():
 def api_owner_create_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     payload = request.get_json(silent=True) or {}
     custom_key = "".join(ch for ch in str(payload.get("key", "")).strip().upper() if ch.isalnum() or ch in "-_")
@@ -677,13 +674,14 @@ def api_owner_create_key():
         max_users = 4
 
     if not custom_key:
-        suffix = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
-        custom_key = f"KEY-{max_users}U-{suffix}"
+        custom_key = "VIP-RA7-123"
+    elif not custom_key.endswith("-RA7-123"):
+        custom_key = f"{custom_key}-RA7-123"
 
     with _keys_lock:
         data = load_keys_data()
         if custom_key in data["keys"]:
-            return jsonify({"ok": False, "error": "كلمة السر هذه موجودة مسبقاً."}), 400
+            return jsonify({"ok": False, "error": "ÙØ°Ø§ Ø§ÙÙÙØªØ§Ø­ ÙÙØ¬ÙØ¯ ÙØ³Ø¨ÙØ§Ù."}), 400
         data["keys"][custom_key] = {
             "max_users": max_users,
             "used_users": [],
@@ -700,14 +698,14 @@ def api_owner_create_key():
 def api_owner_toggle_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("key", "")).strip().upper()
     with _keys_lock:
         data = load_keys_data()
         if code not in data["keys"]:
-            return jsonify({"ok": False, "error": "الكلمة غير موجودة."}), 404
+            return jsonify({"ok": False, "error": "Ø§ÙÙÙÙØ© ØºÙØ± ÙÙØ¬ÙØ¯Ø©."}), 404
         data["keys"][code]["active"] = not bool(data["keys"][code].get("active", True))
         save_keys_data_unlocked(data)
     return jsonify({"ok": True})
@@ -717,7 +715,7 @@ def api_owner_toggle_key():
 def api_owner_delete_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("key", "")).strip().upper()
@@ -733,7 +731,7 @@ def api_owner_delete_key():
 def generate():
     info = current_session_info()
     if not info.get("authenticated"):
-        return jsonify({"success": False, "error": "يجب تسجيل الدخول بكلمة سر أو حساب المالك أولاً."}), 401
+        return jsonify({"success": False, "error": "ÙØ¬Ø¨ ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ Ø¨ÙÙÙØ© Ø³Ø± Ø£Ù Ø­Ø³Ø§Ø¨ Ø§ÙÙØ§ÙÙ Ø£ÙÙØ§Ù."}), 401
 
     data = request.get_json(silent=True) or {}
     region = str(data.get('region', 'ME')).upper()
