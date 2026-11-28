@@ -488,10 +488,14 @@ def send_major_register(region, nickname, access_token, open_id):
     r = http_post(MAJOR_REGISTER_URL, data=encrypted, headers=headers, timeout=30, step="send_major_register")
     if r.status_code != 200:
         raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_major_register]")
-    parsed = parse_proto(r.content)
+    raw = r.content
+    parsed = parse_proto(raw)
+    if not parsed:
+        parsed = parse_proto(aes_decrypt(raw))
     aid = parsed.get(3)
-    if not aid:
-        raise RuntimeError("no account_id [send_major_register]")
+    if not aid or int(aid) <= 0:
+        raise RuntimeError(f"no account_id [send_major_register] parsed={parsed}")
+    print(f"[STEP_OK] send_major_register account_id={aid} region={region}", flush=True)
     return int(aid)
 
 
@@ -513,6 +517,7 @@ def send_newbie(account_id, choice=3):
     r = http_post(NEWBIE_URL, headers=headers, data=encrypted, timeout=30, step="send_newbie")
     if r.status_code != 200:
         raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_newbie]")
+    print(f"[STEP_OK] send_newbie account_id={account_id}", flush=True)
     return True
 
 
@@ -591,6 +596,7 @@ def send_major_login(region, access_token, open_id, platform="4"):
                         sixteen.append(bytes(val))
             k = sixteen[-2] if len(sixteen) >= 2 else AES_KEY
             i_ = sixteen[-1] if len(sixteen) >= 2 else AES_IV
+            print(f"[STEP_OK] send_major_login jwt_received=True", flush=True)
             return jwt, k, i_
     raise RuntimeError("no JWT [send_major_login]")
 
