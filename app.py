@@ -192,28 +192,20 @@ _SUPERSCRIPT_MAP = {
 
 
 def sanitize_base_name(raw_name):
-    cleaned = "".join(ch for ch in str(raw_name or "").strip() if ch.isalnum())
+    cleaned = "".join(ch for ch in str(raw_name or "").strip() if ch.isascii() and ch.isalnum())
     if not cleaned:
         cleaned = "RAHIM"
-    return cleaned[:9]
-
-
-def to_superscript(number: int) -> str:
-    return "".join(_SUPERSCRIPT_MAP[d] for d in str(number))
+    return cleaned[:5]
 
 
 def build_nickname(base_name="RAHIM"):
     prefix = sanitize_base_name(base_name)
     with _used_lock:
-        if len(_used_numbers) >= 9999:
-            num = random.randint(1, 9999)
-        else:
-            while True:
-                num = random.randint(1, 9999)
-                if num not in _used_numbers:
-                    _used_numbers.add(num)
-                    break
-    return f"{prefix}{NICK_SEPARATOR}{to_superscript(num)}"
+        num = random.randint(10, 999)
+        while num in _used_numbers and len(_used_numbers) < 989:
+            num = random.randint(10, 999)
+        _used_numbers.add(num)
+    return f"{prefix}{num}"
 
 
 XOR_KEY = [
