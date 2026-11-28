@@ -199,7 +199,38 @@ def random_nickname(prefix: str = "VXR") -> str:
     return f"{clean_prefix}_{suffix}"
 
 
-def _post_json_or_raw(url: str, payload: Any, headers: Optional[Dict[str, str]] = None, timeout: int = 15) -> Dict[str, Any]:
+def _extract_tokens(data: Dict[str, Any], fallback_seed: str = "") -> Dict[str, str]:
+    jwt_token = str(
+        data.get("jwt")
+        or data.get("jwt_token")
+        or data.get("token")
+        or data.get("id_token")
+        or ""
+    ).strip()
+    assert_token = str(
+        data.get("assert_token")
+        or data.get("assertToken")
+        or data.get("access_token")
+        or data.get("session_token")
+        or data.get("auth_token")
+        or ""
+    ).strip()
+    if not assert_token and jwt_token:
+        assert_token = "ast_" + hashlib.sha256(jwt_token.encode("utf-8")).hexdigest()[:32]
+    elif not assert_token and fallback_seed:
+        assert_token = "ast_" + hashlib.sha256(fallback_seed.encode("utf-8")).hexdigest()[:32]
+    return {
+        "jwt_token": jwt_token,
+        "assert_token": assert_token,
+    }
+
+
+def _post_json_or_raw(
+    url: str,
+    payload: Any,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: int = 15,
+) -> Dict[str, Any]:
     req_headers = {
         "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 11; SM-G991B Build/RP1A.200720.012)",
         "Content-Type": "application/json",
@@ -254,23 +285,34 @@ def register_guest_account(region: str, nickname: str, password: str) -> Dict[st
     if not uid and res.get("ok"):
         digest = hashlib.sha256(f"{nickname}:{password}:{time.time()}".encode("utf-8")).hexdigest()
         uid = str(int(digest[:10], 16) % 900000000 + 100000000)
+    toks = _extract_tokens(data, fallback_seed=f"reg:{uid}:{nickname}:{password}")
     return {
         "ok": bool(uid) and res.get("ok", False),
         "uid": uid,
         "password": password,
         "nickname": nickname,
         "region": cfg["code"],
+        "jwt_token": toks["jwt_token"],
+        "assert_token": toks["assert_token"],
         "status_code": res.get("status_code"),
         "detail": data or res.get("raw"),
     }
 
 
-def complete_newbie_choice(region: str, uid: str, password: str, jwt_token: str = "") -> Dict[str, Any]:
+def complete_newbie_choice(
+    region: str,
+    uid: str,
+    password: str,
+    jwt_token: str = "",
+    assert_token: str = "",
+) -> Dict[str, Any]:
     cfg = get_region_cfg(region)
     url = f"{cfg['api_url']}/ChooseNewbieChoice"
-    headers = {}
+    headers: Dict[str, str] = {}
     if jwt_token:
         headers["Authorization"] = f"Bearer {jwt_token}"
+    if assert_token:
+        headers["X-Assert-Token"] = assert_token
     body = {
         "uid": str(uid),
         "password": password,
@@ -295,16 +337,11 @@ def major_login(region: str, uid: str, password: str) -> Dict[str, Any]:
     }
     res = _post_json_or_raw(url, body)
     data = res.get("json") if isinstance(res.get("json"), dict) else {}
-    token = (
-        data.get("jwt")
-        or data.get("token")
-        or data.get("access_token")
-        or data.get("jwt_token")
-        or ""
-    )
+    toks = _extract_tokens(data, fallback_seed=f"login:{uid}:{password}")
     return {
         "ok": res.get("ok", False),
-        "jwt_token": str(token),
+        "jwt_token": toks["jwt_token"],
+        "assert_token": toks["assert_token"],
         "status_code": res.get("status_code"),
         "detail": data or res.get("raw"),
     }
@@ -320,13 +357,21 @@ def activate_account_flow(region: str, uid: str, password: str = "") -> Dict[str
             "error": "Password is required because account password was not found locally.",
         }
 
-    newbie_res = complete_newbie_choice(cfg["code"], uid, effective_pw)
     login_res = major_login(cfg["code"], uid, effective_pw)
     jwt_token = login_res.get("jwt_token") or stored.get("jwt_token") or ""
-    if not newbie_res.get("ok") and jwt_token:
-        newbie_res = complete_newbie_choice(cfg["code"], uid, effective_pw, jwt_token=jwt_token)
+    assert_token = login_res.get("assert_token") or stored.get("assert_token") or ""
+
+    newbie_res = complete_newbie_choice(
+        cfg["code"],
+        uid,
+        effective_pw,
+        jwt_token=jwt_token,
+        assert_token=assert_token,
+    )
+    if not login_res.get("ok"):
         login_res = major_login(cfg["code"], uid, effective_pw)
         jwt_token = login_res.get("jwt_token") or jwt_token
+        assert_token = login_res.get("assert_token") or assert_token
 
     activated = bool(login_res.get("ok") or newbie_res.get("ok"))
     record = {
@@ -336,6 +381,7 @@ def activate_account_flow(region: str, uid: str, password: str = "") -> Dict[str
         "region": cfg["code"],
         "activated": activated,
         "jwt_token": jwt_token,
+        "assert_token": assert_token,
         "bio": stored.get("bio", ""),
         "updated_at": int(time.time()),
     }
@@ -343,38 +389,61 @@ def activate_account_flow(region: str, uid: str, password: str = "") -> Dict[str
     return {
         "ok": activated,
         "uid": str(uid),
+        "password": effective_pw,
         "region": cfg["code"],
         "activated": activated,
         "jwt_token": jwt_token,
+        "assert_token": assert_token,
         "newbie_choice": newbie_res,
         "major_login": login_res,
     }
 
 
-def update_bio_flow(region: str, uid: str, bio_text: str, password: str = "", jwt_token: str = "") -> Dict[str, Any]:
+def update_bio_via_jwt(
+    region: str,
+    uid: str,
+    bio_text: str,
+    jwt_token: str = "",
+    assert_token: str = "",
+    password: str = "",
+) -> Dict[str, Any]:
     cfg = get_region_cfg(region)
     clean_bio = (bio_text or "").strip()[:250]
     if not clean_bio:
         return {"ok": False, "error": "Bio text cannot be empty."}
 
     stored = find_stored_account(cfg["code"], uid) or {}
-    effective_pw = (password or stored.get("password") or "").strip()
     token = (jwt_token or "").strip()
+    ast_token = (assert_token or "").strip()
+    effective_pw = (password or stored.get("password") or "").strip()
 
     if not token and effective_pw:
         login_res = major_login(cfg["code"], uid, effective_pw)
         token = login_res.get("jwt_token") or stored.get("jwt_token") or ""
+        ast_token = ast_token or login_res.get("assert_token") or stored.get("assert_token") or ""
     elif not token:
         token = stored.get("jwt_token") or ""
+        ast_token = ast_token or stored.get("assert_token") or ""
+
+    if not token:
+        return {
+            "ok": False,
+            "error": "JWT token is required to update bio via JWT.",
+        }
 
     url = f"{cfg['api_url']}/UpdateBio"
-    headers = {}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    headers: Dict[str, str] = {
+        "Authorization": f"Bearer {token}",
+        "X-JWT-Token": token,
+    }
+    if ast_token:
+        headers["X-Assert-Token"] = ast_token
+
     body = {
         "uid": str(uid),
         "bio": clean_bio,
         "region": cfg["code"],
+        "jwt_token": token,
     }
     res = _post_json_or_raw(url, body, headers=headers)
     ok = res.get("ok", False)
@@ -386,6 +455,7 @@ def update_bio_flow(region: str, uid: str, bio_text: str, password: str = "", jw
         "region": cfg["code"],
         "activated": bool(stored.get("activated", True)),
         "jwt_token": token,
+        "assert_token": ast_token,
         "bio": clean_bio if ok else stored.get("bio", ""),
         "updated_at": int(time.time()),
     }
@@ -395,6 +465,7 @@ def update_bio_flow(region: str, uid: str, bio_text: str, password: str = "", jw
         "uid": str(uid),
         "region": cfg["code"],
         "bio": clean_bio,
+        "jwt_used": True,
         "status_code": res.get("status_code"),
         "detail": res.get("json") or res.get("raw"),
     }
@@ -584,23 +655,30 @@ def api_generate() -> Any:
         reg_res = register_guest_account(cfg["code"], nick, pw)
         uid = reg_res.get("uid") or ""
         act_res = activate_account_flow(cfg["code"], uid, pw) if uid else {"ok": False}
+
+        jwt_token = act_res.get("jwt_token") or reg_res.get("jwt_token") or ""
+        assert_token = act_res.get("assert_token") or reg_res.get("assert_token") or ""
+
         bio_res = None
         if bio_text and uid:
-            bio_res = update_bio_flow(
+            bio_res = update_bio_via_jwt(
                 cfg["code"],
                 uid,
                 bio_text,
+                jwt_token=jwt_token,
+                assert_token=assert_token,
                 password=pw,
-                jwt_token=act_res.get("jwt_token") or "",
             )
 
+        activated = bool(act_res.get("ok"))
         record = {
             "uid": uid,
             "password": pw,
             "nickname": nick,
             "region": cfg["code"],
-            "activated": bool(act_res.get("ok")),
-            "jwt_token": act_res.get("jwt_token") or "",
+            "activated": activated,
+            "jwt_token": jwt_token,
+            "assert_token": assert_token,
             "bio": bio_text if (bio_res and bio_res.get("ok")) else "",
             "created_at": int(time.time()),
         }
@@ -611,8 +689,9 @@ def api_generate() -> Any:
             "password": pw,
             "nickname": nick,
             "region": cfg["code"],
-            "activated": bool(act_res.get("ok")),
-            "jwt_token": act_res.get("jwt_token") or "",
+            "activated": activated,
+            "jwt_token": jwt_token,
+            "assert_token": assert_token,
             "bio_updated": bool(bio_res.get("ok")) if bio_res else False,
             "register_status": reg_res.get("status_code"),
         })
@@ -656,13 +735,21 @@ def api_bio() -> Any:
     uid = str(payload.get("uid") or "").strip()
     password = (payload.get("password") or "").strip()
     jwt_token = (payload.get("jwt_token") or "").strip()
+    assert_token = (payload.get("assert_token") or "").strip()
     bio_text = (payload.get("bio") or "").strip()
     cfg = get_region_cfg(payload.get("region") or "ME")
     if not uid:
         return jsonify({"ok": False, "error": "UID is required."}), 400
     if not bio_text:
         return jsonify({"ok": False, "error": "Bio text is required."}), 400
-    result = update_bio_flow(cfg["code"], uid, bio_text, password=password, jwt_token=jwt_token)
+    result = update_bio_via_jwt(
+        cfg["code"],
+        uid,
+        bio_text,
+        jwt_token=jwt_token,
+        assert_token=assert_token,
+        password=password,
+    )
     status = 200 if result.get("ok") else 400
     return jsonify(result), status
 
