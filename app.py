@@ -612,20 +612,19 @@ def generate_one_backend(idx, region, base_name="RAHIM", retries=2):
             lambda: send_major_register(region, nickname, access_token, open_id),
             retries=retries,
         )
-        retry_step(lambda: send_newbie(account_id, NEWBIE_CHOICE), retries=retries)
+        if not account_id or int(account_id) <= 0:
+            raise RuntimeError("invalid account_id [send_major_register]")
 
-        jwt, session_key, session_iv = "", AES_KEY, AES_IV
-        login_verified = False
-        try:
-            jwt, session_key, session_iv = retry_step(
-                lambda: send_major_login(region, access_token, open_id),
-                retries=retries,
-            )
-            login_verified = bool(jwt)
-        except Exception as login_err:
-            if REQUIRE_JWT_FOR_VALID:
-                raise
-            print(f"[LOGIN_WARN] idx={idx} uid={uid} aid={account_id} err={login_err}", flush=True)
+        newbie_ok = retry_step(lambda: send_newbie(account_id, NEWBIE_CHOICE), retries=retries)
+        if not newbie_ok:
+            raise RuntimeError("newbie activation failed [send_newbie]")
+
+        jwt, session_key, session_iv = retry_step(
+            lambda: send_major_login(region, access_token, open_id),
+            retries=retries,
+        )
+        if not jwt:
+            raise RuntimeError("missing JWT [send_major_login]")
 
         account = {
             "uid": uid,
@@ -633,10 +632,10 @@ def generate_one_backend(idx, region, base_name="RAHIM", retries=2):
             "nickname": nickname,
             "open_id": open_id,
             "access_token": access_token,
-            "account_id": account_id,
+            "account_id": int(account_id),
             "region": region,
             "activated_in_game": True,
-            "login_verified": login_verified,
+            "login_verified": True,
             "release_version": RELEASE_VERSION,
             "jwt": jwt,
             "session_key": session_key.hex(),
@@ -644,9 +643,10 @@ def generate_one_backend(idx, region, base_name="RAHIM", retries=2):
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
 
-        required = ["uid", "password", "nickname", "open_id", "access_token", "account_id"]
-        if REQUIRE_JWT_FOR_VALID:
-            required.append("jwt")
+        required = [
+            "uid", "password", "nickname", "open_id",
+            "access_token", "account_id", "jwt", "session_key", "session_iv"
+        ]
 
         if not all(account.get(k) for k in required):
             log_failure(idx, uid, "final_check", "missing required activation fields")
