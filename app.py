@@ -19,6 +19,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
 PROXY_FILE = os.path.join(BASE_DIR, 'proxies.txt')
 KEYS_FILE = os.path.join(BASE_DIR, 'access_keys.json')
+ACCOUNTS_FILE = os.path.join(BASE_DIR, 'accounts.json')
+FAILED_FILE = os.path.join(BASE_DIR, 'failed.txt')
 
 OWNER_USERNAME = os.environ.get("OWNER_USERNAME", "OWNER")
 OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "RAHIM@OWNER2026")
@@ -29,7 +31,7 @@ SSL_CONTEXT = ssl._create_unverified_context()
 
 
 class RateLimiter:
-    def __init__(self, min_gap_sec=0.65):
+    def __init__(self, min_gap_sec=0.25):
         self.min_gap = min_gap_sec
         self._lock = threading.Lock()
         self._last = 0.0
@@ -43,14 +45,16 @@ class RateLimiter:
             self._last = time.time()
 
 
-RATE = RateLimiter(min_gap_sec=0.65)
+RATE = RateLimiter(min_gap_sec=0.25)
 
 _proxy_list = []
 _proxy_lock = threading.Lock()
 _proxy_idx = 0
 
 _keys_lock = threading.RLock()
-_used_names = set()
+_file_lock = threading.Lock()
+_fail_lock = threading.Lock()
+_used_numbers = set()
 _used_lock = threading.Lock()
 
 
@@ -74,6 +78,34 @@ def next_proxy():
         p = _proxy_list[_proxy_idx % len(_proxy_list)]
         _proxy_idx += 1
         return p
+
+
+def save_account_to_file(account):
+    with _file_lock:
+        try:
+            with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, list):
+                data = []
+        except Exception:
+            data = []
+        data.append(account)
+        tmp = ACCOUNTS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, ACCOUNTS_FILE)
+
+
+def log_failure(idx, uid, step, reason):
+    with _fail_lock:
+        try:
+            with open(FAILED_FILE, "a", encoding="utf-8") as f:
+                f.write(
+                    f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
+                    f"idx={idx} uid={uid} step={step} reason={reason}\n"
+                )
+        except Exception:
+            pass
 
 
 def _default_keys_data():
@@ -145,6 +177,41 @@ def current_session_info():
     return {"authenticated": False, "role": None}
 
 
+# ============================================================
+# NICKNAME BUILDER (YAHYA / Custom Name + Hangul Space + Superscript)
+# ============================================================
+NICK_SEPARATOR = "ã¤"
+_SUPERSCRIPT_MAP = {
+    "0": "â°", "1": "Â¹", "2": "Â²", "3": "Â³", "4": "â´",
+    "5": "âµ", "6": "â¶", "7": "â·", "8": "â¸", "9": "â¹",
+}
+
+
+def sanitize_base_name(raw_name):
+    cleaned = "".join(ch for ch in str(raw_name or "").strip() if ch.isalnum())
+    if not cleaned:
+        cleaned = "RAHIM"
+    return cleaned[:9]
+
+
+def to_superscript(number: int) -> str:
+    return "".join(_SUPERSCRIPT_MAP[d] for d in str(number))
+
+
+def build_nickname(base_name="RAHIM"):
+    prefix = sanitize_base_name(base_name)
+    with _used_lock:
+        if len(_used_numbers) >= 9999:
+            num = random.randint(1, 9999)
+        else:
+            while True:
+                num = random.randint(1, 9999)
+                if num not in _used_numbers:
+                    _used_numbers.add(num)
+                    break
+    return f"{prefix}{NICK_SEPARATOR}{to_superscript(num)}"
+
+
 XOR_KEY = [
     0x30, 0x30, 0x30, 0x32, 0x30, 0x31, 0x37, 0x30, 0x30, 0x30, 0x30, 0x30, 0x32, 0x30, 0x31, 0x37,
     0x30, 0x30, 0x30, 0x30, 0x30, 0x32, 0x30, 0x31, 0x37, 0x30, 0x30, 0x30, 0x30, 0x30, 0x32, 0x30
@@ -173,30 +240,17 @@ FIELD_22_HEX = (
     "fbe3fcc279c6147c5bf91cd43cdc9704236"
 )
 
+AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
+AES_IV = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
 
-def sanitize_base_name(raw_name):
-    cleaned = "".join(ch for ch in str(raw_name or "").strip() if ch.isalnum())
-    if not cleaned:
-        cleaned = "RAHIM"
-    return cleaned[:9]
+CLIENT_SECRET = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
+APP_ID = 100067
 
-
-def build_nickname(base_name="RAHIM"):
-    prefix = sanitize_base_name(base_name)
-    digits_len = max(2, 12 - len(prefix))
-    low = 10 ** (digits_len - 1)
-    high = (10 ** digits_len) - 1
-
-    with _used_lock:
-        num = random.randint(low, high)
-        candidate = f"{prefix}{num}"[:12]
-        attempts = 0
-        while candidate in _used_names and attempts < 200:
-            num = random.randint(low, high)
-            candidate = f"{prefix}{num}"[:12]
-            attempts += 1
-        _used_names.add(candidate)
-    return candidate
+OAUTH_REGISTER_URL = "https://100067.connect.garena.com/api/v2/oauth/guest:register"
+OAUTH_TOKEN_URL = "https://100067.connect.garena.com/oauth/guest/token/grant"
+MAJOR_REGISTER_URL = "https://loginbp.ppmainecoonghj.com/MajorRegister"
+NEWBIE_URL = "https://loginbp.ppmainecoonghj.com/ChooseNewbieChoice"
+MAJOR_LOGIN_URL = "https://loginbp.ppmainecoonghj.com/MajorLogin"
 
 
 def xor_open_id(open_id: str) -> bytes:
@@ -238,16 +292,17 @@ def http_post(url, data=None, headers=None, timeout=30):
         return SimpleResponse(e.code, e.read())
 
 
-def retry_step(func, retries=3, delay=1.2, backoff=2.0):
+def retry_step(func, retries=3, delay=1.0, backoff=2.0):
     last = None
     for attempt in range(1, retries + 1):
         try:
+            RATE.wait()
             return func()
         except Exception as e:
             last = e
             msg = str(e)
             if "429" in msg:
-                wait = random.uniform(1.5, 3.0) if _proxy_list else random.uniform(8.0, 14.0)
+                wait = random.uniform(1.5, 3.0) if _proxy_list else random.uniform(8.0, 15.0)
                 time.sleep(wait)
             elif attempt < retries:
                 time.sleep(delay * (backoff ** (attempt - 1)))
@@ -263,6 +318,10 @@ def write_varint(value: int) -> bytes:
     return bytes(out)
 
 
+def write_varint_field(f, v):
+    return write_varint((f << 3) | 0) + write_varint(v)
+
+
 def write_string_field(f, v):
     b = v.encode("utf-8") if isinstance(v, str) else v
     return write_varint((f << 3) | 2) + write_varint(len(b)) + b
@@ -276,9 +335,9 @@ def assemble_proto(fields):
     data = bytearray()
     for k, v in fields.items():
         if isinstance(v, bool):
-            data.extend(write_varint((k << 3) | 0) + write_varint(int(v)))
+            data.extend(write_varint_field(k, int(v)))
         elif isinstance(v, int):
-            data.extend(write_varint((k << 3) | 0) + write_varint(v))
+            data.extend(write_varint_field(k, v))
         elif isinstance(v, str):
             data.extend(write_string_field(k, v))
         elif isinstance(v, bytes):
@@ -306,12 +365,10 @@ def parse_proto(data):
             tag, off = read_varint(data, off)
         except Exception:
             break
-
         f = tag >> 3
         w = tag & 0x7
         if f == 0:
             break
-
         try:
             if w == 0:
                 v, off = read_varint(data, off)
@@ -329,19 +386,6 @@ def parse_proto(data):
         except Exception:
             break
     return out
-
-
-AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
-AES_IV = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
-
-CLIENT_SECRET = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
-APP_ID = 100067
-
-OAUTH_REGISTER_URL = "https://100067.connect.garena.com/api/v2/oauth/guest:register"
-OAUTH_TOKEN_URL = "https://100067.connect.garena.com/oauth/guest/token/grant"
-MAJOR_REGISTER_URL = "https://loginbp.ppmainecoonghj.com/MajorRegister"
-NEWBIE_URL = "https://loginbp.ppmainecoonghj.com/ChooseNewbieChoice"
-MAJOR_LOGIN_URL = "https://loginbp.ppmainecoonghj.com/MajorLogin"
 
 
 def aes_encrypt(plain):
@@ -363,7 +407,7 @@ def aes_decrypt(ciphertext):
         return ciphertext
 
 
-def _step1_register(password):
+def register_guest(password):
     payload = {"app_id": APP_ID, "client_type": 2, "password": password, "source": 2}
     body = json.dumps(payload, separators=(",", ":"))
     sig = hmac.new(CLIENT_SECRET.encode(), body.encode(), hashlib.sha256).hexdigest()
@@ -374,17 +418,17 @@ def _step1_register(password):
         "Connection": "Keep-Alive",
         "Authorization": f"Signature {sig}",
     }
-    r = http_post(OAUTH_REGISTER_URL, data=body, headers=headers, timeout=20)
+    r = http_post(OAUTH_REGISTER_URL, data=body, headers=headers, timeout=15)
     if r.status_code != 200:
-        raise RuntimeError(f"Step 1 HTTP {r.status_code}: {r.text[:200]}")
+        raise RuntimeError(f"HTTP {r.status_code}")
     d = r.json()
     if d.get("code") != 0:
-        raise RuntimeError(f"Step 1 register failed: {d.get('message') or d}")
+        raise RuntimeError(f"register failed: {d.get('message')}")
     return str(d["data"]["uid"])
 
 
-def _step2_token(uid, password):
-    token_payload = {
+def get_token(uid, password):
+    payload = {
         "uid": uid,
         "password": password,
         "response_type": "token",
@@ -392,25 +436,25 @@ def _step2_token(uid, password):
         "client_secret": CLIENT_SECRET,
         "client_id": "100067",
     }
-    token_body = urllib.parse.urlencode(token_payload)
-    token_headers = {
+    body = urllib.parse.urlencode(payload)
+    headers = {
         "User-Agent": "GarenaMSDK/4.0.30",
         "Accept": "application/json",
         "Content-Type": "application/x-www-form-urlencoded",
         "Connection": "Keep-Alive",
     }
-    r = http_post(OAUTH_TOKEN_URL, data=token_body, headers=token_headers, timeout=30)
+    r = http_post(OAUTH_TOKEN_URL, data=body, headers=headers, timeout=30)
     if r.status_code != 200:
-        raise RuntimeError(f"Step 2 HTTP {r.status_code}: {r.text[:200]}")
+        raise RuntimeError(f"HTTP {r.status_code}")
     d = r.json()
-    access_token = d.get("access_token")
-    open_id = d.get("open_id")
-    if not access_token or not open_id:
-        raise RuntimeError(f"Step 2 missing token/open_id: {d}")
-    return access_token, open_id
+    at = d.get("access_token")
+    oi = d.get("open_id")
+    if not at or not oi:
+        raise RuntimeError("token missing fields")
+    return at, oi
 
 
-def _step3_major_register(region, nickname, access_token, open_id):
+def send_major_register(region, nickname, access_token, open_id):
     fields = {
         1: nickname,
         2: access_token,
@@ -427,7 +471,7 @@ def _step3_major_register(region, nickname, access_token, open_id):
         22: bytes.fromhex(FIELD_22_HEX),
     }
     encrypted = aes_encrypt(assemble_proto(fields))
-    game_headers = {
+    headers = {
         "Host": "loginbp.ppmainecoonghj.com",
         "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
         "Accept": "*/*",
@@ -439,30 +483,39 @@ def _step3_major_register(region, nickname, access_token, open_id):
         "X-Unity-Version": "2018.4.12f1",
         "Content-Length": str(len(encrypted)),
     }
-    r = http_post(MAJOR_REGISTER_URL, data=encrypted, headers=game_headers, timeout=30)
+    r = http_post(MAJOR_REGISTER_URL, data=encrypted, headers=headers, timeout=30)
     if r.status_code != 200:
-        raise RuntimeError(f"Step 3 HTTP {r.status_code}: {r.text[:150]}")
-    parsed_reg = parse_proto(r.content)
-    account_id = parsed_reg.get(3)
-    if not account_id:
-        raise RuntimeError("Step 3 missing account_id")
-    return int(account_id), game_headers
+        raise RuntimeError(f"HTTP {r.status_code}")
+    parsed = parse_proto(r.content)
+    aid = parsed.get(3)
+    if not aid:
+        raise RuntimeError("no account_id")
+    return int(aid)
 
 
-def _step4_newbie(account_id, game_headers):
-    plain_newbie = assemble_proto({1: account_id, 2: 1, 3: 3})
-    encrypted_newbie = aes_encrypt(plain_newbie)
-    hdrs = dict(game_headers)
-    hdrs["X-GA-SV"] = str(int(time.time()))
-    hdrs["Content-Length"] = str(len(encrypted_newbie))
-    r_newbie = http_post(NEWBIE_URL, headers=hdrs, data=encrypted_newbie, timeout=30)
-    if r_newbie.status_code != 200:
-        raise RuntimeError(f"Step 4 HTTP {r_newbie.status_code}")
+def send_newbie(account_id, choice=3):
+    plain = assemble_proto({1: int(account_id), 2: 1, 3: int(choice)})
+    encrypted = aes_encrypt(plain)
+    headers = {
+        "Host": "loginbp.ppmainecoonghj.com",
+        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+        "Accept": "*/*",
+        "X-GA-SV": str(int(time.time())),
+        "Authorization": "Bearer",
+        "X-GA": "v1 1",
+        "ReleaseVersion": "OB55",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Unity-Version": "2018.4.12f1",
+        "Content-Length": str(len(encrypted)),
+    }
+    r = http_post(NEWBIE_URL, headers=headers, data=encrypted, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code}")
     return True
 
 
-def _step5_major_login(region, access_token, open_id, game_headers):
-    fields_login = {
+def send_major_login(region, access_token, open_id, platform="4"):
+    fields = {
         3: time.strftime("%Y-%m-%d %H:%M:%S"),
         4: "free fire", 5: 1, 7: "2.133.9",
         8: "Android OS 10 / API-29 (QP1A.190711.020/1617006012)",
@@ -473,7 +526,7 @@ def _step5_major_login(region, access_token, open_id, game_headers):
         18: "OpenGL ES 3.2 build 1.11@5425693",
         19: "Google|9f7d6b8b-b10c-454a-852d-06332cd498eb",
         20: f"{random.randint(1,223)}.{random.randint(1,255)}.{random.randint(1,255)}.{random.randint(1,255)}",
-        21: "en", 22: open_id, 23: "4",
+        21: "en", 22: open_id, 23: str(platform),
         24: "Handheld", 25: "realme RMX2189", 26: region,
         29: access_token, 30: 1,
         41: "Vi India", 42: "WIFI",
@@ -495,19 +548,24 @@ def _step5_major_login(region, access_token, open_id, game_headers):
         106: "https://dl-bs.ggpolarbear.com/live/ABHotUpdates/|https://core-bs.ggpolarbear.com/live/ABHotUpdates/|a4332cb1c1a84e51dd77441e4856ed5a",
         107: "1.9393e7b8e53e8aeb",
     }
-    encrypted_login = aes_encrypt(assemble_proto(fields_login))
-    hdrs = dict(game_headers)
-    hdrs["X-GA-SV"] = str(int(time.time()))
-    hdrs["Content-Length"] = str(len(encrypted_login))
-    r = http_post(MAJOR_LOGIN_URL, data=encrypted_login, headers=hdrs, timeout=30)
+    encrypted = aes_encrypt(assemble_proto(fields))
+    headers = {
+        "Host": "loginbp.ppmainecoonghj.com",
+        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+        "Accept": "*/*",
+        "X-GA-SV": str(int(time.time())),
+        "Authorization": "Bearer",
+        "X-GA": "v1 1",
+        "ReleaseVersion": "OB55",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Unity-Version": "2018.4.12f1",
+        "Content-Length": str(len(encrypted)),
+    }
+    r = http_post(MAJOR_LOGIN_URL, data=encrypted, headers=headers, timeout=30)
     if r.status_code != 200:
-        raise RuntimeError(f"Step 5 HTTP {r.status_code}")
+        raise RuntimeError(f"HTTP {r.status_code}")
 
     raw = r.content
-    jwt = None
-    session_key = AES_KEY
-    session_iv = AES_IV
-
     for buf in (aes_decrypt(raw), raw[64:] if len(raw) > 64 else b"", raw):
         if not buf:
             continue
@@ -515,11 +573,13 @@ def _step5_major_login(region, access_token, open_id, game_headers):
             parsed = parse_proto(buf)
         except Exception:
             continue
-        candidate = parsed.get(8)
-        if isinstance(candidate, bytes):
-            candidate = candidate.decode("utf-8", "ignore")
-        if isinstance(candidate, str) and candidate.startswith("eyJ") and candidate.count(".") == 2:
-            jwt = candidate
+        jwt = parsed.get(8)
+        if isinstance(jwt, bytes):
+            try:
+                jwt = jwt.decode("utf-8", "ignore")
+            except Exception:
+                jwt = ""
+        if isinstance(jwt, str) and jwt.startswith("eyJ") and jwt.count(".") == 2:
             sixteen = []
             for fnum in sorted(parsed.keys()):
                 v = parsed[fnum]
@@ -527,50 +587,58 @@ def _step5_major_login(region, access_token, open_id, game_headers):
                 for val in vals:
                     if isinstance(val, (bytes, bytearray)) and len(val) == 16:
                         sixteen.append(bytes(val))
-            if len(sixteen) >= 2:
-                session_key, session_iv = sixteen[-2], sixteen[-1]
-            break
-
-    if not jwt:
-        raise RuntimeError("Step 5 missing JWT")
-    return jwt, session_key, session_iv
+            k = sixteen[-2] if len(sixteen) >= 2 else AES_KEY
+            i_ = sixteen[-1] if len(sixteen) >= 2 else AES_IV
+            return jwt, k, i_
+    raise RuntimeError("no JWT")
 
 
-def generate_one_backend(region, base_name="RAHIM", retries=3):
+def generate_one_backend(idx, region, base_name="RAHIM", retries=3):
     password = hashlib.sha256(os.urandom(32)).hexdigest().upper()
+    uid = None
     try:
-        uid = retry_step(lambda: _step1_register(password), retries=retries)
-        access_token, open_id = retry_step(lambda: _step2_token(uid, password), retries=retries)
+        uid = retry_step(lambda: register_guest(password), retries=retries)
+        access_token, open_id = retry_step(lambda: get_token(uid, password), retries=retries)
         nickname = build_nickname(base_name)
-        account_id, game_headers = retry_step(
-            lambda: _step3_major_register(region, nickname, access_token, open_id),
+        account_id = retry_step(
+            lambda: send_major_register(region, nickname, access_token, open_id),
             retries=retries,
         )
-        retry_step(lambda: _step4_newbie(account_id, game_headers), retries=retries)
+        retry_step(lambda: send_newbie(account_id, 3), retries=retries)
         jwt, session_key, session_iv = retry_step(
-            lambda: _step5_major_login(region, access_token, open_id, game_headers),
+            lambda: send_major_login(region, access_token, open_id),
             retries=retries,
         )
 
-        return {
-            "ok": True,
-            "data": {
-                "uid": uid,
-                "password": password,
-                "nickname": nickname,
-                "open_id": open_id,
-                "access_token": access_token,
-                "account_id": account_id,
-                "region": region,
-                "jwt": jwt,
-                "session_key": session_key.hex(),
-                "session_iv": session_iv.hex(),
-                "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-            },
+        account = {
+            "uid": uid,
+            "password": password,
+            "nickname": nickname,
+            "open_id": open_id,
+            "access_token": access_token,
+            "account_id": account_id,
+            "region": region,
+            "jwt": jwt,
+            "session_key": session_key.hex(),
+            "session_iv": session_iv.hex(),
+            "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
 
+        required = [
+            "uid", "password", "nickname", "open_id",
+            "access_token", "account_id", "jwt", "session_key", "session_iv"
+        ]
+        if not all(account.get(k) for k in required):
+            log_failure(idx, uid, "final_check", "missing required fields")
+            return {"ok": False, "error": "Incomplete account data"}
+
+        save_account_to_file(account)
+        return {"ok": True, "data": account}
+
     except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        err_msg = f"{type(e).__name__}: {e}"
+        log_failure(idx, uid or "-", "generate", err_msg[:160])
+        return {"ok": False, "error": err_msg}
 
 
 @app.route('/')
@@ -741,11 +809,14 @@ def generate():
     except Exception:
         count = 1
 
-    workers = 5 if _proxy_list else 2
+    workers = 10 if _proxy_list else 2
     accounts = []
     errors = []
     with ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = [executor.submit(generate_one_backend, region, base_name, 3) for _ in range(count)]
+        futures = [
+            executor.submit(generate_one_backend, i + 1, region, base_name, 3)
+            for i in range(count)
+        ]
         for future in as_completed(futures):
             res = future.result()
             if res and res.get("ok"):
