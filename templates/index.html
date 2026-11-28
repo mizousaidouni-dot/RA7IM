@@ -13,7 +13,6 @@
       --card-2: #0b0f19;
       --border: #1e273b;
       --accent: #6366f1;
-      --accent-hover: #4f46e5;
       --text: #f8fafc;
       --muted: #94a3b8;
       --ok: #10b981;
@@ -428,7 +427,19 @@
       <form id="form-key-login" autocomplete="off">
         <div class="form-group">
           <label for="access-key-input">كلمة السر</label>
-          <input type="text" id="access-key-input" class="input mono" placeholder="أدخل كلمة السر هنا">
+          <input
+            type="text"
+            id="access-key-input"
+            name="user_access_key_field"
+            class="input mono"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            data-lpignore="true"
+            data-form-type="other"
+            placeholder="أدخل كلمة السر"
+          >
         </div>
         <button type="submit" class="btn btn-primary" id="btn-key-login">
           <i class="fa-solid fa-unlock"></i> دخول
@@ -438,11 +449,11 @@
       <form id="form-owner-login" class="hidden" autocomplete="off">
         <div class="form-group">
           <label for="owner-user-input">اسم المالك</label>
-          <input type="text" id="owner-user-input" class="input" value="OWNER">
+          <input type="text" id="owner-user-input" class="input" value="OWNER" autocomplete="off">
         </div>
         <div class="form-group">
           <label for="owner-pass-input">كلمة سر المالك</label>
-          <input type="password" id="owner-pass-input" class="input" placeholder="أدخل كلمة سر المالك">
+          <input type="password" id="owner-pass-input" class="input" placeholder="أدخل كلمة سر المالك" autocomplete="new-password">
         </div>
         <button type="submit" class="btn btn-primary" id="btn-owner-login">
           <i class="fa-solid fa-crown"></i> دخول حساب المالك
@@ -462,7 +473,7 @@
       <div class="row-2">
         <div class="form-group">
           <label for="new-key-name">اكتب أي اسم للمفتاح</label>
-          <input type="text" id="new-key-name" class="input mono" placeholder="مثال: ALI أو VIP">
+          <input type="text" id="new-key-name" class="input mono" placeholder="مثال: ALI أو VIP" autocomplete="off">
           <div class="hint-mono" id="key-preview">VIP-RA7-123</div>
         </div>
 
@@ -491,7 +502,7 @@
       </div>
     </section>
 
-    <!-- لوحة التوليد (عمود واحد مريح ولا يغلق الشاشة) -->
+    <!-- لوحة التوليد -->
     <section class="hidden" id="generator-section">
       <div class="card">
         <div class="card-title">
@@ -501,7 +512,7 @@
         <div class="row-2">
           <div class="form-group">
             <label for="base-name">الاسم الأساسي (حتى 9 أحرف)</label>
-            <input type="text" id="base-name" class="input" value="RAHIM" maxlength="9">
+            <input type="text" id="base-name" class="input" value="RAHIM" maxlength="9" autocomplete="off">
             <div class="hint-mono" id="name-preview">RAHIM4829103</div>
           </div>
 
@@ -662,7 +673,19 @@
       $('tab-key').addEventListener('click', function () { switchTab('key'); });
       $('tab-owner').addEventListener('click', function () { switchTab('owner'); });
 
-      /* معاينة المفتاح بصيغة NAME-RA7-123 */
+      /* تنظيف حقل مفتاح المستخدم العادي ومنع أي نص مضاف تلقائياً */
+      const keyInput = $('access-key-input');
+      keyInput.value = '';
+      keyInput.addEventListener('input', function () {
+        const start = keyInput.selectionStart;
+        const cleaned = keyInput.value.replace(/\s+/g, '');
+        if (keyInput.value !== cleaned) {
+          keyInput.value = cleaned;
+          try { keyInput.setSelectionRange(start, start); } catch (e) {}
+        }
+      });
+
+      /* معاينة المفتاح بصيغة NAME-RA7-123 في لوحة المالك فقط */
       function buildFormattedKey(rawInput) {
         let base = String(rawInput || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
         if (!base) base = 'VIP';
@@ -696,6 +719,7 @@
           loginSec.classList.remove('hidden');
           ownerPanel.classList.add('hidden');
           genSec.classList.add('hidden');
+          keyInput.value = '';
           return;
         }
 
@@ -727,7 +751,7 @@
 
       $('form-key-login').addEventListener('submit', async function (e) {
         e.preventDefault();
-        const key = $('access-key-input').value.trim();
+        const key = keyInput.value.trim();
         if (!key) return toast('اكتب كلمة السر أولاً');
         $('btn-key-login').disabled = true;
         try {
