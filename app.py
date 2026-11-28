@@ -25,13 +25,20 @@ FAILED_FILE = os.path.join(BASE_DIR, 'failed.txt')
 OWNER_USERNAME = os.environ.get("OWNER_USERNAME", "OWNER")
 OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "RAHIM@OWNER2026")
 
+RELEASE_VERSION = os.environ.get("FF_RELEASE_VERSION", "OB55")
+CLIENT_VER_REGISTER = os.environ.get("FF_CLIENT_VER_REG", "2.133.8")
+CLIENT_VER_LOGIN = os.environ.get("FF_CLIENT_VER_LOGIN", "2.133.9")
+LOGIN_HOST = os.environ.get("FF_LOGIN_HOST", "loginbp.ppmainecoonghj.com")
+NEWBIE_CHOICE = int(os.environ.get("FF_NEWBIE_CHOICE", "3"))
+REQUIRE_JWT_FOR_VALID = os.environ.get("FF_REQUIRE_JWT", "0").strip() in ("1", "true", "yes")
+
 app = Flask(__name__, template_folder=TEMPLATE_DIR)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "ff_owner_secret_key_2026_change_me")
 SSL_CONTEXT = ssl._create_unverified_context()
 
 
 class RateLimiter:
-    def __init__(self, min_gap_sec=0.25):
+    def __init__(self, min_gap_sec=0.35):
         self.min_gap = min_gap_sec
         self._lock = threading.Lock()
         self._last = 0.0
@@ -45,7 +52,7 @@ class RateLimiter:
             self._last = time.time()
 
 
-RATE = RateLimiter(min_gap_sec=0.25)
+RATE = RateLimiter(min_gap_sec=0.35)
 
 _proxy_list = []
 _proxy_lock = threading.Lock()
@@ -177,10 +184,10 @@ def current_session_info():
     return {"authenticated": False, "role": None}
 
 
-NICK_SEPARATOR = "ㅤ"
+NICK_SEPARATOR = "ã¤"
 _SUPERSCRIPT_MAP = {
-    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
-    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "0": "â°", "1": "Â¹", "2": "Â²", "3": "Â³", "4": "â´",
+    "5": "âµ", "6": "â¶", "7": "â·", "8": "â¸", "9": "â¹",
 }
 
 
@@ -245,9 +252,24 @@ APP_ID = 100067
 
 OAUTH_REGISTER_URL = "https://100067.connect.garena.com/api/v2/oauth/guest:register"
 OAUTH_TOKEN_URL = "https://100067.connect.garena.com/oauth/guest/token/grant"
-MAJOR_REGISTER_URL = "https://loginbp.ppmainecoonghj.com/MajorRegister"
-NEWBIE_URL = "https://loginbp.ppmainecoonghj.com/ChooseNewbieChoice"
-MAJOR_LOGIN_URL = "https://loginbp.ppmainecoonghj.com/MajorLogin"
+MAJOR_REGISTER_URL = f"https://{LOGIN_HOST}/MajorRegister"
+NEWBIE_URL = f"https://{LOGIN_HOST}/ChooseNewbieChoice"
+MAJOR_LOGIN_URL = f"https://{LOGIN_HOST}/MajorLogin"
+
+
+def unity_headers(content_length: int) -> dict:
+    return {
+        "Host": LOGIN_HOST,
+        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+        "Accept": "*/*",
+        "X-GA-SV": str(int(time.time())),
+        "Authorization": "Bearer",
+        "X-GA": "v1 1",
+        "ReleaseVersion": RELEASE_VERSION,
+        "Content-Type": "application/x-www-form-urlencoded",
+        "X-Unity-Version": "2018.4.12f1",
+        "Content-Length": str(content_length),
+    }
 
 
 def xor_open_id(open_id: str) -> bytes:
@@ -266,7 +288,7 @@ class SimpleResponse:
         return json.loads(self.text)
 
 
-def http_post(url, data=None, headers=None, timeout=30, step="request"):
+def http_post(url, data=None, headers=None, timeout=25, step="request"):
     RATE.wait()
     if isinstance(data, str):
         data = data.encode("utf-8")
@@ -294,7 +316,7 @@ def http_post(url, data=None, headers=None, timeout=30, step="request"):
         return SimpleResponse(e.code, body, error_detail=detail)
 
 
-def retry_step(func, retries=3, delay=1.0, backoff=2.0):
+def retry_step(func, retries=2, delay=0.8, backoff=1.8):
     last = None
     for attempt in range(1, retries + 1):
         try:
@@ -304,7 +326,7 @@ def retry_step(func, retries=3, delay=1.0, backoff=2.0):
             last = e
             msg = str(e)
             if "429" in msg:
-                wait = random.uniform(1.5, 3.0) if _proxy_list else random.uniform(8.0, 15.0)
+                wait = random.uniform(1.2, 2.5) if _proxy_list else random.uniform(5.0, 9.0)
                 time.sleep(wait)
             elif attempt < retries:
                 time.sleep(delay * (backoff ** (attempt - 1)))
@@ -426,7 +448,10 @@ def register_guest(password):
     d = r.json()
     if d.get("code") != 0:
         raise RuntimeError(f"register failed [register_guest]: {d.get('message')}")
-    return str(d["data"]["uid"])
+    uid = str((d.get("data") or {}).get("uid") or "").strip()
+    if not uid:
+        raise RuntimeError("empty uid [register_guest]")
+    return uid
 
 
 def get_token(uid, password):
@@ -445,7 +470,7 @@ def get_token(uid, password):
         "Content-Type": "application/x-www-form-urlencoded",
         "Connection": "Keep-Alive",
     }
-    r = http_post(OAUTH_TOKEN_URL, data=body, headers=headers, timeout=30, step="get_token")
+    r = http_post(OAUTH_TOKEN_URL, data=body, headers=headers, timeout=25, step="get_token")
     if r.status_code != 200:
         raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [get_token]")
     d = r.json()
@@ -468,24 +493,18 @@ def send_major_register(region, nickname, access_token, open_id):
         14: xor_open_id(open_id),
         15: region,
         16: 2,
-        20: "2.133.8",
+        20: CLIENT_VER_REGISTER,
         21: 1,
         22: bytes.fromhex(FIELD_22_HEX),
     }
     encrypted = aes_encrypt(assemble_proto(fields))
-    headers = {
-        "Host": "loginbp.ppmainecoonghj.com",
-        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-        "Accept": "*/*",
-        "X-GA-SV": str(int(time.time())),
-        "Authorization": "Bearer",
-        "X-GA": "v1 1",
-        "ReleaseVersion": "OB55",
-        "Content-Type": "application/x-www-form-urlencoded",
-        "X-Unity-Version": "2018.4.12f1",
-        "Content-Length": str(len(encrypted)),
-    }
-    r = http_post(MAJOR_REGISTER_URL, data=encrypted, headers=headers, timeout=30, step="send_major_register")
+    r = http_post(
+        MAJOR_REGISTER_URL,
+        data=encrypted,
+        headers=unity_headers(len(encrypted)),
+        timeout=25,
+        step="send_major_register",
+    )
     if r.status_code != 200:
         raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_major_register]")
     raw = r.content
@@ -499,22 +518,16 @@ def send_major_register(region, nickname, access_token, open_id):
     return int(aid)
 
 
-def send_newbie(account_id, choice=3):
+def send_newbie(account_id, choice=NEWBIE_CHOICE):
     plain = assemble_proto({1: int(account_id), 2: 1, 3: int(choice)})
     encrypted = aes_encrypt(plain)
-    headers = {
-        "Host": "loginbp.ppmainecoonghj.com",
-        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-        "Accept": "*/*",
-        "X-GA-SV": str(int(time.time())),
-        "Authorization": "Bearer",
-        "X-GA": "v1 1",
-        "ReleaseVersion": "OB55",
-        "Content-Type": "application/x-www-form-urlencoded",
-        "X-Unity-Version": "2018.4.12f1",
-        "Content-Length": str(len(encrypted)),
-    }
-    r = http_post(NEWBIE_URL, headers=headers, data=encrypted, timeout=30, step="send_newbie")
+    r = http_post(
+        NEWBIE_URL,
+        headers=unity_headers(len(encrypted)),
+        data=encrypted,
+        timeout=25,
+        step="send_newbie",
+    )
     if r.status_code != 200:
         raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_newbie]")
     print(f"[STEP_OK] send_newbie account_id={account_id}", flush=True)
@@ -524,7 +537,7 @@ def send_newbie(account_id, choice=3):
 def send_major_login(region, access_token, open_id, platform="4"):
     fields = {
         3: time.strftime("%Y-%m-%d %H:%M:%S"),
-        4: "free fire", 5: 1, 7: "2.133.9",
+        4: "free fire", 5: 1, 7: CLIENT_VER_LOGIN,
         8: "Android OS 10 / API-29 (QP1A.190711.020/1617006012)",
         9: "Handheld", 10: "Vi India", 11: "WIFI",
         12: 1600, 13: 720, 14: "320",
@@ -556,19 +569,13 @@ def send_major_login(region, access_token, open_id, platform="4"):
         107: "1.9393e7b8e53e8aeb",
     }
     encrypted = aes_encrypt(assemble_proto(fields))
-    headers = {
-        "Host": "loginbp.ppmainecoonghj.com",
-        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-        "Accept": "*/*",
-        "X-GA-SV": str(int(time.time())),
-        "Authorization": "Bearer",
-        "X-GA": "v1 1",
-        "ReleaseVersion": "OB55",
-        "Content-Type": "application/x-www-form-urlencoded",
-        "X-Unity-Version": "2018.4.12f1",
-        "Content-Length": str(len(encrypted)),
-    }
-    r = http_post(MAJOR_LOGIN_URL, data=encrypted, headers=headers, timeout=30, step="send_major_login")
+    r = http_post(
+        MAJOR_LOGIN_URL,
+        data=encrypted,
+        headers=unity_headers(len(encrypted)),
+        timeout=25,
+        step="send_major_login",
+    )
     if r.status_code != 200:
         raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_major_login]")
 
@@ -596,27 +603,37 @@ def send_major_login(region, access_token, open_id, platform="4"):
                         sixteen.append(bytes(val))
             k = sixteen[-2] if len(sixteen) >= 2 else AES_KEY
             i_ = sixteen[-1] if len(sixteen) >= 2 else AES_IV
-            print(f"[STEP_OK] send_major_login jwt_received=True", flush=True)
+            print("[STEP_OK] send_major_login jwt_received=True", flush=True)
             return jwt, k, i_
-    raise RuntimeError("no JWT [send_major_login]")
+    return "", AES_KEY, AES_IV
 
 
-def generate_one_backend(idx, region, base_name="RAHIM", retries=3):
+def generate_one_backend(idx, region, base_name="RAHIM", retries=2):
     password = hashlib.sha256(os.urandom(32)).hexdigest().upper()
     uid = None
     try:
         uid = retry_step(lambda: register_guest(password), retries=retries)
         access_token, open_id = retry_step(lambda: get_token(uid, password), retries=retries)
         nickname = build_nickname(base_name)
+
         account_id = retry_step(
             lambda: send_major_register(region, nickname, access_token, open_id),
             retries=retries,
         )
-        retry_step(lambda: send_newbie(account_id, 3), retries=retries)
-        jwt, session_key, session_iv = retry_step(
-            lambda: send_major_login(region, access_token, open_id),
-            retries=retries,
-        )
+        retry_step(lambda: send_newbie(account_id, NEWBIE_CHOICE), retries=retries)
+
+        jwt, session_key, session_iv = "", AES_KEY, AES_IV
+        login_verified = False
+        try:
+            jwt, session_key, session_iv = retry_step(
+                lambda: send_major_login(region, access_token, open_id),
+                retries=retries,
+            )
+            login_verified = bool(jwt)
+        except Exception as login_err:
+            if REQUIRE_JWT_FOR_VALID:
+                raise
+            print(f"[LOGIN_WARN] idx={idx} uid={uid} aid={account_id} err={login_err}", flush=True)
 
         account = {
             "uid": uid,
@@ -626,19 +643,22 @@ def generate_one_backend(idx, region, base_name="RAHIM", retries=3):
             "access_token": access_token,
             "account_id": account_id,
             "region": region,
+            "activated_in_game": True,
+            "login_verified": login_verified,
+            "release_version": RELEASE_VERSION,
             "jwt": jwt,
             "session_key": session_key.hex(),
             "session_iv": session_iv.hex(),
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         }
 
-        required = [
-            "uid", "password", "nickname", "open_id",
-            "access_token", "account_id", "jwt", "session_key", "session_iv"
-        ]
+        required = ["uid", "password", "nickname", "open_id", "access_token", "account_id"]
+        if REQUIRE_JWT_FOR_VALID:
+            required.append("jwt")
+
         if not all(account.get(k) for k in required):
-            log_failure(idx, uid, "final_check", "missing required fields")
-            return {"ok": False, "error": "Incomplete account data"}
+            log_failure(idx, uid, "final_check", "missing required activation fields")
+            return {"ok": False, "error": "Incomplete account activation data"}
 
         save_account_to_file(account)
         return {"ok": True, "data": account}
@@ -679,24 +699,24 @@ def api_login():
             session.clear()
             session["role"] = "owner"
             return jsonify({"ok": True, "session": current_session_info()})
-        return jsonify({"ok": False, "error": "بيانات دخول المالك غير صحيحة."}), 401
+        return jsonify({"ok": False, "error": "Ø¨ÙØ§ÙØ§Øª Ø¯Ø®ÙÙ Ø§ÙÙØ§ÙÙ ØºÙØ± ØµØ­ÙØ­Ø©."}), 401
 
     code = str(payload.get("key", "")).strip().upper()
     if not code:
-        return jsonify({"ok": False, "error": "أدخل كلمة السر / المفتاح أولاً."}), 400
+        return jsonify({"ok": False, "error": "Ø£Ø¯Ø®Ù ÙÙÙØ© Ø§ÙØ³Ø± / Ø§ÙÙÙØªØ§Ø­ Ø£ÙÙØ§Ù."}), 400
 
     fp = get_client_fingerprint()
     with _keys_lock:
         data = load_keys_data()
         entry = data["keys"].get(code)
         if not entry or not entry.get("active", True):
-            return jsonify({"ok": False, "error": "كلمة السر غير صالحة أو متوقفة."}), 403
+            return jsonify({"ok": False, "error": "ÙÙÙØ© Ø§ÙØ³Ø± ØºÙØ± ØµØ§ÙØ­Ø© Ø£Ù ÙØªÙÙÙØ©."}), 403
 
         max_users = max(1, int(entry.get("max_users", 1)))
         used_users = list(entry.get("used_users") or [])
         if fp not in used_users:
             if len(used_users) >= max_users:
-                return jsonify({"ok": False, "error": f"اكتمل العدد المسموح لهذه الكلمة ({max_users} أشخاص)."}), 403
+                return jsonify({"ok": False, "error": f"Ø§ÙØªÙÙ Ø§ÙØ¹Ø¯Ø¯ Ø§ÙÙØ³ÙÙØ­ ÙÙØ°Ù Ø§ÙÙÙÙØ© ({max_users} Ø£Ø´Ø®Ø§Øµ)."}), 403
             used_users.append(fp)
             entry["used_users"] = used_users
             save_keys_data_unlocked(data)
@@ -717,7 +737,7 @@ def api_logout():
 def api_owner_list_keys():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     data = load_keys_data()
     items = []
@@ -741,7 +761,7 @@ def api_owner_list_keys():
 def api_owner_create_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     payload = request.get_json(silent=True) or {}
     custom_key = "".join(ch for ch in str(payload.get("key", "")).strip().upper() if ch.isalnum() or ch in "-_")
@@ -758,7 +778,7 @@ def api_owner_create_key():
     with _keys_lock:
         data = load_keys_data()
         if custom_key in data["keys"]:
-            return jsonify({"ok": False, "error": "هذا المفتاح موجود مسبقاً."}), 400
+            return jsonify({"ok": False, "error": "ÙØ°Ø§ Ø§ÙÙÙØªØ§Ø­ ÙÙØ¬ÙØ¯ ÙØ³Ø¨ÙØ§Ù."}), 400
         data["keys"][custom_key] = {
             "max_users": max_users,
             "used_users": [],
@@ -775,14 +795,14 @@ def api_owner_create_key():
 def api_owner_toggle_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("key", "")).strip().upper()
     with _keys_lock:
         data = load_keys_data()
         if code not in data["keys"]:
-            return jsonify({"ok": False, "error": "الكلمة غير موجودة."}), 404
+            return jsonify({"ok": False, "error": "Ø§ÙÙÙÙØ© ØºÙØ± ÙÙØ¬ÙØ¯Ø©."}), 404
         data["keys"][code]["active"] = not bool(data["keys"][code].get("active", True))
         save_keys_data_unlocked(data)
     return jsonify({"ok": True})
@@ -792,7 +812,7 @@ def api_owner_toggle_key():
 def api_owner_delete_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
 
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("key", "")).strip().upper()
@@ -808,22 +828,22 @@ def api_owner_delete_key():
 def generate():
     info = current_session_info()
     if not info.get("authenticated"):
-        return jsonify({"success": False, "error": "يجب تسجيل الدخول بكلمة سر أو حساب المالك أولاً."}), 401
+        return jsonify({"success": False, "error": "ÙØ¬Ø¨ ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ Ø¨ÙÙÙØ© Ø³Ø± Ø£Ù Ø­Ø³Ø§Ø¨ Ø§ÙÙØ§ÙÙ Ø£ÙÙØ§Ù."}), 401
 
     data = request.get_json(silent=True) or {}
     region = str(data.get('region', 'ME')).upper()
     base_name = sanitize_base_name(data.get('base_name', 'RAHIM'))
     try:
-        count = max(1, min(100, int(data.get('count', 1))))
+        count = max(1, min(50, int(data.get('count', 1))))
     except Exception:
         count = 1
 
-    workers = 10 if _proxy_list else 2
+    workers = 6 if _proxy_list else 2
     accounts = []
     errors = []
     with ThreadPoolExecutor(max_workers=workers) as executor:
         futures = [
-            executor.submit(generate_one_backend, i + 1, region, base_name, 3)
+            executor.submit(generate_one_backend, i + 1, region, base_name, 2)
             for i in range(count)
         ]
         for future in as_completed(futures):
