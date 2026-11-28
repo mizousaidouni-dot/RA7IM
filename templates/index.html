@@ -2,8 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>لوحة التوليد وإدارة الصلاحيات</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>نظام التوليد وإدارة المفاتيح</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <style>
@@ -13,7 +13,7 @@
       --card-2: #0b0f19;
       --border: #1e273b;
       --accent: #6366f1;
-      --accent-2: #4f46e5;
+      --accent-hover: #4f46e5;
       --text: #f8fafc;
       --muted: #94a3b8;
       --ok: #10b981;
@@ -32,30 +32,31 @@
       color: var(--text);
       min-height: 100vh;
       line-height: 1.5;
+      padding-bottom: 30px;
     }
 
     .container {
       width: 100%;
-      max-width: 1240px;
+      max-width: 720px;
       margin: 0 auto;
-      padding: 16px;
+      padding: 14px;
     }
 
     .topbar {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 12px 16px;
+      padding: 12px 14px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     .brand {
-      font-size: 1.05rem;
+      font-size: 1rem;
       font-weight: 800;
       display: flex;
       align-items: center;
@@ -66,31 +67,60 @@
       color: var(--accent);
     }
 
-    .top-actions {
+    .top-controls {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
     }
 
+    .color-picker-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .color-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.35);
+      cursor: pointer;
+    }
+
+    #custom-color {
+      width: 22px;
+      height: 22px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
     .pill {
       background: var(--card-2);
       border: 1px solid var(--border);
       border-radius: 999px;
-      padding: 4px 12px;
-      font-size: 0.8rem;
+      padding: 4px 11px;
+      font-size: 0.78rem;
       color: var(--muted);
       font-weight: 700;
     }
 
     .pill.owner {
-      color: #a5b4fc;
-      border-color: rgba(99, 102, 241, 0.45);
+      color: var(--accent);
+      border-color: var(--accent);
     }
 
     .pill.user {
       color: var(--ok);
-      border-color: rgba(16, 185, 129, 0.4);
+      border-color: rgba(16, 185, 129, 0.45);
     }
 
     .card {
@@ -98,13 +128,11 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 16px;
-      margin-bottom: 16px;
-      position: relative;
-      z-index: 2;
+      margin-bottom: 14px;
     }
 
     .card-title {
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 800;
       margin-bottom: 12px;
       display: flex;
@@ -113,38 +141,13 @@
       gap: 8px;
     }
 
-    .grid-main {
-      display: grid;
-      grid-template-columns: 350px 1fr;
-      gap: 16px;
-      align-items: start;
-    }
-
-    @media (max-width: 920px) {
-      .grid-main {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-    }
-
-    @media (max-width: 640px) {
-      .grid-2 {
-        grid-template-columns: 1fr;
-      }
-    }
-
     .form-group {
       margin-bottom: 12px;
     }
 
     label {
       display: block;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 700;
       color: var(--muted);
       margin-bottom: 5px;
@@ -158,9 +161,6 @@
       border-radius: 10px;
       padding: 10px 12px;
       font-size: 0.95rem;
-      pointer-events: auto;
-      user-select: text;
-      -webkit-user-select: text;
     }
 
     .input:focus, select:focus {
@@ -171,7 +171,7 @@
     .hint-mono {
       margin-top: 4px;
       font-size: 0.78rem;
-      color: #93c5fd;
+      color: var(--accent);
       font-family: 'JetBrains Mono', monospace;
       direction: ltr;
       text-align: left;
@@ -189,7 +189,7 @@
       justify-content: center;
       gap: 6px;
       transition: 0.15s;
-      pointer-events: auto;
+      user-select: none;
     }
 
     .btn:disabled {
@@ -204,7 +204,7 @@
     }
 
     .btn-primary:hover:not(:disabled) {
-      background: var(--accent-2);
+      filter: brightness(1.08);
     }
 
     .btn-ghost {
@@ -218,48 +218,54 @@
     }
 
     .btn-ok {
-      background: rgba(16, 185, 129, 0.14);
+      background: rgba(16, 185, 129, 0.16);
       color: var(--ok);
-      border-color: rgba(16, 185, 129, 0.35);
+      border-color: rgba(16, 185, 129, 0.4);
     }
 
     .btn-err {
-      background: rgba(239, 68, 68, 0.14);
+      background: rgba(239, 68, 68, 0.16);
       color: #fca5a5;
-      border-color: rgba(239, 68, 68, 0.35);
+      border-color: rgba(239, 68, 68, 0.4);
     }
 
-    .presets {
+    .tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      margin-top: 6px;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 560px) {
+      .row-2 {
+        grid-template-columns: 1fr;
+      }
     }
 
     .toolbar {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 7px;
       margin-bottom: 12px;
     }
 
-    .log-box {
-      background: #06080f;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      height: 110px;
-      overflow-y: auto;
-      font-family: 'JetBrains Mono', monospace;
+    .mini {
+      padding: 5px 10px;
       font-size: 0.78rem;
-      direction: ltr;
-      text-align: left;
-      margin-bottom: 14px;
+      border-radius: 8px;
     }
-
-    .log-info { color: #38bdf8; }
-    .log-ok { color: #10b981; }
-    .log-err { color: #f87171; }
 
     .acc-item {
       background: var(--card-2);
@@ -293,19 +299,7 @@
     }
 
     .acc-uid {
-      color: #a5b4fc;
-    }
-
-    .acc-btns {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-
-    .mini {
-      padding: 5px 9px;
-      font-size: 0.76rem;
-      border-radius: 7px;
+      color: var(--accent);
     }
 
     .acc-details {
@@ -332,19 +326,18 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
     }
 
     th, td {
       border-bottom: 1px solid var(--border);
-      padding: 8px 10px;
+      padding: 8px 8px;
       text-align: right;
       white-space: nowrap;
     }
 
     th {
       color: var(--muted);
-      font-weight: 700;
     }
 
     .mono {
@@ -353,22 +346,17 @@
       text-align: left;
     }
 
-    .auth-box {
-      max-width: 440px;
-      margin: 28px auto;
-    }
-
-    .tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-
-    .tab-btn.active {
-      background: var(--accent);
-      color: #fff;
-      border-color: var(--accent);
+    .status-bar {
+      background: #06080f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      direction: ltr;
+      text-align: left;
     }
 
     .toast {
@@ -386,7 +374,7 @@
       transform: translateY(10px);
       pointer-events: none;
       transition: 0.2s;
-      z-index: 99;
+      z-index: 9999;
     }
 
     .toast.show {
@@ -401,90 +389,99 @@
 </head>
 <body>
   <div class="container">
+    <!-- الشريط العلوي مع اختيار اللون -->
     <div class="topbar">
       <div class="brand">
-        <i class="fa-solid fa-key"></i>
-        <span>نظام التوليد وكلمات السر</span>
+        <i class="fa-solid fa-bolt"></i>
+        <span>نظام التوليد</span>
       </div>
-      <div class="top-actions">
+
+      <div class="top-controls">
+        <div class="color-picker-wrap" title="تغيير لون الواجهة">
+          <span>اللون:</span>
+          <span class="color-dot" style="background:#6366f1" data-color="#6366f1"></span>
+          <span class="color-dot" style="background:#10b981" data-color="#10b981"></span>
+          <span class="color-dot" style="background:#f59e0b" data-color="#f59e0b"></span>
+          <span class="color-dot" style="background:#ec4899" data-color="#ec4899"></span>
+          <span class="color-dot" style="background:#06b6d4" data-color="#06b6d4"></span>
+          <input type="color" id="custom-color" value="#6366f1" aria-label="اختر لوناً">
+        </div>
+
         <span class="pill" id="session-pill">غير مسجل</span>
-        <button type="button" class="btn btn-ghost mini hidden" id="logout-btn" onclick="logout()">
+        <button type="button" class="btn btn-ghost mini hidden" id="logout-btn">
           <i class="fa-solid fa-right-from-bracket"></i> خروج
         </button>
       </div>
     </div>
 
-    <!-- واجهة الدخول: كلمة سر للمستخدم أو دخول المالك -->
-    <section class="card auth-box" id="login-section">
+    <!-- واجهة الدخول -->
+    <section class="card" id="login-section">
       <div class="card-title">
         <span>تسجيل الدخول</span>
       </div>
 
       <div class="tabs">
-        <button type="button" class="btn btn-ghost tab-btn active" id="tab-key" onclick="switchLoginTab('key')">
-          دخول بكلمة سر
-        </button>
-        <button type="button" class="btn btn-ghost tab-btn" id="tab-owner" onclick="switchLoginTab('owner')">
-          دخول المالك
-        </button>
+        <button type="button" class="btn btn-ghost tab-btn active" id="tab-key">دخول بكلمة سر</button>
+        <button type="button" class="btn btn-ghost tab-btn" id="tab-owner">دخول المالك</button>
       </div>
 
-      <div id="form-key-login">
+      <form id="form-key-login" autocomplete="off">
         <div class="form-group">
-          <label for="access-key-input">أدخل كلمة السر المخصصة</label>
-          <input type="text" id="access-key-input" class="input mono" autocomplete="off" spellcheck="false" placeholder="مثال: RAHIM-VIP-4">
+          <label for="access-key-input">كلمة السر</label>
+          <input type="text" id="access-key-input" class="input mono" placeholder="أدخل كلمة السر هنا">
         </div>
-        <button type="button" class="btn btn-primary" onclick="loginWithKey()">
+        <button type="submit" class="btn btn-primary" id="btn-key-login">
           <i class="fa-solid fa-unlock"></i> دخول
         </button>
-      </div>
+      </form>
 
-      <div id="form-owner-login" class="hidden">
+      <form id="form-owner-login" class="hidden" autocomplete="off">
         <div class="form-group">
           <label for="owner-user-input">اسم المالك</label>
-          <input type="text" id="owner-user-input" class="input" autocomplete="username" value="OWNER">
+          <input type="text" id="owner-user-input" class="input" value="OWNER">
         </div>
         <div class="form-group">
           <label for="owner-pass-input">كلمة سر المالك</label>
-          <input type="password" id="owner-pass-input" class="input" autocomplete="current-password" placeholder="كلمة سر المالك">
+          <input type="password" id="owner-pass-input" class="input" placeholder="أدخل كلمة سر المالك">
         </div>
-        <button type="button" class="btn btn-primary" onclick="loginAsOwner()">
+        <button type="submit" class="btn btn-primary" id="btn-owner-login">
           <i class="fa-solid fa-crown"></i> دخول حساب المالك
         </button>
-      </div>
+      </form>
     </section>
 
-    <!-- لوحة المالك لإدارة كلمات السر وعدد الأشخاص المسموح لهم -->
+    <!-- لوحة المالك -->
     <section class="card hidden" id="owner-panel">
       <div class="card-title">
-        <span>إدارة كلمات السر (حساب المالك المتحكم)</span>
-        <button type="button" class="btn btn-ghost mini" onclick="loadOwnerKeys()">
+        <span>لوحة المالك - إنشاء المفاتيح</span>
+        <button type="button" class="btn btn-ghost mini" id="btn-refresh-keys">
           <i class="fa-solid fa-rotate"></i> تحديث
         </button>
       </div>
 
-      <div class="grid-2" style="margin-bottom: 14px;">
-        <div class="form-group" style="margin-bottom:0;">
-          <label for="new-key-code">كلمة السر الجديدة (اختياري - يولّد تلقائياً إذا ترك فارغاً)</label>
-          <input type="text" id="new-key-code" class="input mono" autocomplete="off" spellcheck="false" placeholder="مثال: TEAM-RAHIM-4">
+      <div class="row-2">
+        <div class="form-group">
+          <label for="new-key-name">اكتب أي اسم للمفتاح</label>
+          <input type="text" id="new-key-name" class="input mono" placeholder="مثال: ALI أو VIP">
+          <div class="hint-mono" id="key-preview">VIP-RA7-123</div>
         </div>
-        <div class="form-group" style="margin-bottom:0;">
-          <label for="new-key-users">صالحة لكم شخص؟ (مثال: 4)</label>
+
+        <div class="form-group">
+          <label for="new-key-users">عدد الأشخاص المسموح لهم</label>
           <input type="number" id="new-key-users" class="input" value="4" min="1" max="500">
         </div>
       </div>
 
-      <button type="button" class="btn btn-ok" style="margin-bottom: 14px;" onclick="createAccessKey()">
-        <i class="fa-solid fa-plus"></i> إنشاء كلمة سر
+      <button type="button" class="btn btn-ok" style="width:100%; margin-bottom:14px;" id="btn-create-key">
+        <i class="fa-solid fa-plus"></i> إنشاء المفتاح بصيغة -RA7-123
       </button>
 
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>كلمة السر</th>
+              <th>المفتاح</th>
               <th>الأشخاص</th>
-              <th>التوليدات</th>
               <th>الحالة</th>
               <th>إجراء</th>
             </tr>
@@ -494,75 +491,68 @@
       </div>
     </section>
 
-    <!-- لوحة التوليد والنتائج المرتبة -->
-    <section class="grid-main hidden" id="generator-section">
+    <!-- لوحة التوليد (عمود واحد مريح ولا يغلق الشاشة) -->
+    <section class="hidden" id="generator-section">
       <div class="card">
         <div class="card-title">
-          <span>إعدادات التوليد</span>
+          <span>توليد الحسابات</span>
         </div>
 
-        <div class="form-group">
-          <label for="base-name">الاسم الأساسي (حتى 9 أحرف)</label>
-          <input type="text" id="base-name" class="input" value="RAHIM" maxlength="9" oninput="updatePreview()">
-          <div class="hint-mono" id="name-preview">RAHIM4829103 (12)</div>
-        </div>
+        <div class="row-2">
+          <div class="form-group">
+            <label for="base-name">الاسم الأساسي (حتى 9 أحرف)</label>
+            <input type="text" id="base-name" class="input" value="RAHIM" maxlength="9">
+            <div class="hint-mono" id="name-preview">RAHIM4829103</div>
+          </div>
 
-        <div class="form-group">
-          <label for="region-select">السيرفر</label>
-          <select id="region-select">
-            <option value="ME">ME - Middle East</option>
-            <option value="IND">IND - India</option>
-            <option value="BD">BD - Bangladesh</option>
-            <option value="SG">SG - Singapore</option>
-            <option value="ID">ID - Indonesia</option>
-            <option value="TH">TH - Thailand</option>
-            <option value="PK">PK - Pakistan</option>
-            <option value="VN">VN - Vietnam</option>
-            <option value="BR">BR - Brazil</option>
-            <option value="US">US - United States</option>
-          </select>
+          <div class="form-group">
+            <label for="region-select">السيرفر</label>
+            <select id="region-select">
+              <option value="ME">ME - Middle East</option>
+              <option value="IND">IND - India</option>
+              <option value="BD">BD - Bangladesh</option>
+              <option value="SG">SG - Singapore</option>
+              <option value="ID">ID - Indonesia</option>
+              <option value="TH">TH - Thailand</option>
+              <option value="PK">PK - Pakistan</option>
+              <option value="VN">VN - Vietnam</option>
+              <option value="BR">BR - Brazil</option>
+              <option value="US">US - United States</option>
+            </select>
+          </div>
         </div>
 
         <div class="form-group">
           <label for="count-input">العدد (1 - 100)</label>
           <input type="number" id="count-input" class="input" value="1" min="1" max="100">
-          <div class="presets">
-            <button type="button" class="btn btn-ghost mini" onclick="setCount(1)">1</button>
-            <button type="button" class="btn btn-ghost mini" onclick="setCount(10)">10</button>
-            <button type="button" class="btn btn-ghost mini" onclick="setCount(50)">50</button>
-            <button type="button" class="btn btn-ghost mini" onclick="setCount(100)">100</button>
-          </div>
         </div>
 
-        <button type="button" class="btn btn-primary" id="gen-btn" onclick="generateAccounts()">
-          <i class="fa-solid fa-play"></i> توليد
+        <button type="button" class="btn btn-primary" id="gen-btn">
+          <i class="fa-solid fa-play"></i> توليد الآن
         </button>
       </div>
 
       <div class="card">
         <div class="card-title">
-          <span>الحسابات المولّدة (<span id="acc-count">0</span>)</span>
+          <span>النتائج المرتبة (<span id="acc-count">0</span>)</span>
         </div>
 
         <div class="toolbar">
-          <button type="button" class="btn btn-ghost mini" id="copy-all-btn" onclick="copyAllSummary()" disabled>
+          <button type="button" class="btn btn-ghost mini" id="copy-all-btn" disabled>
             <i class="fa-regular fa-copy"></i> نسخ الكل (مرتب)
           </button>
-          <button type="button" class="btn btn-ghost mini" id="copy-json-btn" onclick="copyAllJson()" disabled>
-            <i class="fa-solid fa-code"></i> نسخ الكل (JSON)
+          <button type="button" class="btn btn-ghost mini" id="copy-json-btn" disabled>
+            <i class="fa-solid fa-code"></i> نسخ JSON
           </button>
-          <button type="button" class="btn btn-ok mini" id="dl-json-btn" onclick="downloadJson()" disabled>
+          <button type="button" class="btn btn-ok mini" id="dl-json-btn" disabled>
             <i class="fa-solid fa-download"></i> تحميل JSON
           </button>
-          <button type="button" class="btn btn-err mini" onclick="clearAccounts()">
+          <button type="button" class="btn btn-err mini" id="clear-btn">
             <i class="fa-solid fa-trash"></i> مسح
           </button>
         </div>
 
-        <div class="log-box" id="log-box">
-          <div class="log-info">[READY] Waiting for request...</div>
-        </div>
-
+        <div class="status-bar" id="status-bar">READY</div>
         <div id="accounts-container"></div>
       </div>
     </section>
@@ -571,317 +561,426 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    let accounts = [];
-    let currentRole = null;
+    (function () {
+      let accounts = [];
 
-    function toast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(window.__t);
-      window.__t = setTimeout(() => el.classList.remove('show'), 2200);
-    }
-
-    function logMsg(msg, cls = 'info') {
-      const box = document.getElementById('log-box');
-      const div = document.createElement('div');
-      div.className = 'log-' + cls;
-      div.textContent = msg;
-      box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function setCount(n) {
-      document.getElementById('count-input').value = n;
-    }
-
-    function updatePreview() {
-      const raw = document.getElementById('base-name').value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 9);
-      const base = raw || 'RAHIM';
-      const len = Math.max(2, 12 - base.length);
-      const sample = (base + '482910375'.slice(0, len)).slice(0, 12);
-      document.getElementById('name-preview').textContent = `${sample} (${sample.length})`;
-    }
-
-    function switchLoginTab(tab) {
-      const isKey = tab === 'key';
-      document.getElementById('tab-key').classList.toggle('active', isKey);
-      document.getElementById('tab-owner').classList.toggle('active', !isKey);
-      document.getElementById('form-key-login').classList.toggle('hidden', !isKey);
-      document.getElementById('form-owner-login').classList.toggle('hidden', isKey);
-      const focusTarget = document.getElementById(isKey ? 'access-key-input' : 'owner-pass-input');
-      if (focusTarget) {
-        setTimeout(() => focusTarget.focus(), 10);
-      }
-    }
-
-    async function copyStr(text, label = 'البيانات') {
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch (_) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      toast(`تم نسخ ${label}`);
-    }
-
-    function applySessionUI(info) {
-      const pill = document.getElementById('session-pill');
-      const logoutBtn = document.getElementById('logout-btn');
-      const loginSec = document.getElementById('login-section');
-      const ownerPanel = document.getElementById('owner-panel');
-      const genSec = document.getElementById('generator-section');
-
-      if (!info || !info.authenticated) {
-        currentRole = null;
-        pill.className = 'pill';
-        pill.textContent = 'غير مسجل';
-        logoutBtn.classList.add('hidden');
-        loginSec.classList.remove('hidden');
-        ownerPanel.classList.add('hidden');
-        genSec.classList.add('hidden');
-        return;
+      function $(id) {
+        return document.getElementById(id);
       }
 
-      currentRole = info.role;
-      logoutBtn.classList.remove('hidden');
-      loginSec.classList.add('hidden');
-      genSec.classList.remove('hidden');
-
-      if (info.role === 'owner') {
-        pill.className = 'pill owner';
-        pill.textContent = `المالك (${info.label})`;
-        ownerPanel.classList.remove('hidden');
-        loadOwnerKeys();
-      } else {
-        pill.className = 'pill user';
-        pill.textContent = `مفتاح: ${info.access_key} (${info.current_users}/${info.max_users})`;
-        ownerPanel.classList.add('hidden');
+      function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(function () {
+          el.classList.remove('show');
+        }, 2300);
       }
-    }
 
-    async function checkSession() {
-      try {
-        const res = await fetch('/api/session');
-        const data = await res.json();
-        applySessionUI(data);
-      } catch (_) {
-        applySessionUI({ authenticated: false });
+      function setStatus(text) {
+        $('status-bar').textContent = text;
       }
-    }
 
-    async function loginWithKey() {
-      const key = document.getElementById('access-key-input').value.trim();
-      const res = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'key', key })
-      });
-      const data = await res.json();
-      if (!data.ok) return toast(data.error || 'فشل الدخول');
-      applySessionUI(data.session);
-      toast('تم الدخول بنجاح');
-    }
-
-    async function loginAsOwner() {
-      const username = document.getElementById('owner-user-input').value.trim();
-      const password = document.getElementById('owner-pass-input').value;
-      const res = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'owner', username, password })
-      });
-      const data = await res.json();
-      if (!data.ok) return toast(data.error || 'بيانات المالك خاطئة');
-      applySessionUI(data.session);
-      toast('مرحباً بالمالك');
-    }
-
-    async function logout() {
-      await fetch('/api/logout', { method: 'POST' });
-      checkSession();
-    }
-
-    async function loadOwnerKeys() {
-      const res = await fetch('/api/owner/keys');
-      const data = await res.json();
-      if (!data.ok) return;
-      const tbody = document.getElementById('keys-tbody');
-      tbody.innerHTML = '';
-      (data.keys || []).forEach(item => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td class="mono">${esc(item.key)}</td>
-          <td>${item.current_users} / ${item.max_users}</td>
-          <td>${item.generations_used}</td>
-          <td>${item.active ? 'نشط' : 'متوقف'}</td>
-          <td>
-            <button type="button" class="btn btn-ghost mini" onclick="copyStr('${esc(item.key)}', 'كلمة السر')">نسخ</button>
-            <button type="button" class="btn btn-ghost mini" onclick="toggleKey('${esc(item.key)}')">تبديل</button>
-            <button type="button" class="btn btn-err mini" onclick="deleteKey('${esc(item.key)}')">حذف</button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-    }
-
-    async function createAccessKey() {
-      const key = document.getElementById('new-key-code').value.trim();
-      const maxUsers = parseInt(document.getElementById('new-key-users').value, 10) || 4;
-      const res = await fetch('/api/owner/keys/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, max_users: maxUsers })
-      });
-      const data = await res.json();
-      if (!data.ok) return toast(data.error || 'تعذر الإنشاء');
-      document.getElementById('new-key-code').value = '';
-      toast(`تم إنشاء الكلمة: ${data.key} (${data.max_users} أشخاص)`);
-      loadOwnerKeys();
-    }
-
-    async function toggleKey(key) {
-      await fetch('/api/owner/keys/toggle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key })
-      });
-      loadOwnerKeys();
-    }
-
-    async function deleteKey(key) {
-      await fetch('/api/owner/keys/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key })
-      });
-      loadOwnerKeys();
-    }
-
-    function esc(v) {
-      return String(v ?? '').replace(/[&<>"']/g, m => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[m]));
-    }
-
-    function toggleDetails(idx) {
-      const el = document.getElementById('acc-det-' + idx);
-      if (el) el.classList.toggle('open');
-    }
-
-    function formatSummaryLine(acc, i) {
-      return `${i + 1}. ${acc.nickname} | UID: ${acc.uid} | PASS: ${acc.password}`;
-    }
-
-    function copyAllSummary() {
-      if (!accounts.length) return;
-      const txt = accounts.map((a, i) => formatSummaryLine(a, i)).join('\n');
-      copyStr(txt, 'جميع الحسابات المرتبة');
-    }
-
-    function copyAllJson() {
-      if (!accounts.length) return;
-      copyStr(JSON.stringify(accounts, null, 2), 'JSON');
-    }
-
-    function downloadJson() {
-      if (!accounts.length) return;
-      const blob = new Blob([JSON.stringify(accounts, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `accounts_${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast('تم التحميل');
-    }
-
-    function clearAccounts() {
-      accounts = [];
-      document.getElementById('acc-count').textContent = '0';
-      document.getElementById('accounts-container').innerHTML = '';
-      document.getElementById('copy-all-btn').disabled = true;
-      document.getElementById('copy-json-btn').disabled = true;
-      document.getElementById('dl-json-btn').disabled = true;
-    }
-
-    function renderAccounts() {
-      const box = document.getElementById('accounts-container');
-      box.innerHTML = '';
-      document.getElementById('acc-count').textContent = accounts.length;
-
-      accounts.forEach((acc, i) => {
-        const div = document.createElement('div');
-        div.className = 'acc-item';
-        div.innerHTML = `
-          <div class="acc-head">
-            <div class="acc-main">
-              <span>#${i + 1}</span>
-              <span class="acc-nick">${esc(acc.nickname)}</span>
-              <span class="acc-uid">UID: ${esc(acc.uid)}</span>
-            </div>
-            <div class="acc-btns">
-              <button type="button" class="btn btn-ghost mini" onclick="copyStr('${esc(formatSummaryLine(acc, i))}', 'الحساب')">نسخ</button>
-              <button type="button" class="btn btn-ghost mini" onclick="copyStr('${esc(JSON.stringify(acc, null, 2))}', 'JSON')">JSON</button>
-              <button type="button" class="btn btn-ghost mini" onclick="toggleDetails(${i})">تفاصيل</button>
-            </div>
-          </div>
-          <div class="acc-details" id="acc-det-${i}">
-            <div>PASSWORD: ${esc(acc.password)}</div>
-            <div>OPEN_ID: ${esc(acc.open_id)}</div>
-            <div>TOKEN: ${esc(acc.access_token)}</div>
-          </div>
-        `;
-        box.appendChild(div);
-      });
-    }
-
-    async function generateAccounts() {
-      const region = document.getElementById('region-select').value;
-      const baseName = document.getElementById('base-name').value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 9) || 'RAHIM';
-      let count = parseInt(document.getElementById('count-input').value, 10) || 1;
-      count = Math.max(1, Math.min(100, count));
-
-      const btn = document.getElementById('gen-btn');
-      btn.disabled = true;
-      logMsg(`[REQ] region=${region} name=${baseName} count=${count}`, 'info');
-
-      try {
-        const res = await fetch('/api/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ region, base_name: baseName, count })
+      function esc(val) {
+        return String(val == null ? '' : val).replace(/[&<>"']/g, function (m) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
         });
-        const data = await res.json();
-
-        if (data.session) applySessionUI(data.session);
-
-        if (data.accounts && data.accounts.length) {
-          accounts = accounts.concat(data.accounts);
-          renderAccounts();
-          document.getElementById('copy-all-btn').disabled = false;
-          document.getElementById('copy-json-btn').disabled = false;
-          document.getElementById('dl-json-btn').disabled = false;
-          logMsg(`[OK] Generated ${data.accounts.length}`, 'ok');
-        }
-
-        if (data.errors && data.errors.length) {
-          [...new Set(data.errors)].slice(0, 5).forEach(e => logMsg(`[ERR] ${e}`, 'err'));
-        } else if (!data.accounts || !data.accounts.length) {
-          logMsg(`[ERR] ${data.error || 'No accounts generated'}`, 'err');
-        }
-      } catch (e) {
-        logMsg(`[ERR] ${e.message}`, 'err');
-      } finally {
-        btn.disabled = false;
       }
-    }
 
-    checkSession();
+      /* تغيير اللون وحفظه للمستخدم */
+      function applyThemeColor(color) {
+        if (!color) return;
+        document.documentElement.style.setProperty('--accent', color);
+        $('custom-color').value = color;
+        try {
+          localStorage.setItem('ui_accent_color', color);
+        } catch (e) {}
+      }
+
+      try {
+        const savedColor = localStorage.getItem('ui_accent_color');
+        if (savedColor) applyThemeColor(savedColor);
+      } catch (e) {}
+
+      document.querySelectorAll('.color-dot').forEach(function (dot) {
+        dot.addEventListener('click', function () {
+          applyThemeColor(dot.getAttribute('data-color'));
+          toast('تم تغيير اللون');
+        });
+      });
+
+      $('custom-color').addEventListener('input', function (e) {
+        applyThemeColor(e.target.value);
+      });
+
+      /* منع إغلاق الشاشة أثناء التوليد */
+      let wakeLock = null;
+      async function keepScreenAwake(enable) {
+        if (!('wakeLock' in navigator)) return;
+        try {
+          if (enable && !wakeLock) {
+            wakeLock = await navigator.wakeLock.request('screen');
+          } else if (!enable && wakeLock) {
+            await wakeLock.release();
+            wakeLock = null;
+          }
+        } catch (e) {}
+      }
+
+      /* نسخ آمن يعمل على كل الأجهزة */
+      async function copyText(text, label) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          toast('تم نسخ ' + (label || 'النص'));
+        } catch (e) {
+          toast('تعذر النسخ');
+        }
+      }
+
+      /* تبويبات الدخول */
+      function switchTab(mode) {
+        const isKey = mode === 'key';
+        $('tab-key').classList.toggle('active', isKey);
+        $('tab-owner').classList.toggle('active', !isKey);
+        $('form-key-login').classList.toggle('hidden', !isKey);
+        $('form-owner-login').classList.toggle('hidden', isKey);
+      }
+
+      $('tab-key').addEventListener('click', function () { switchTab('key'); });
+      $('tab-owner').addEventListener('click', function () { switchTab('owner'); });
+
+      /* معاينة المفتاح بصيغة NAME-RA7-123 */
+      function buildFormattedKey(rawInput) {
+        let base = String(rawInput || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (!base) base = 'VIP';
+        if (base.endsWith('-RA7-123')) return base;
+        return base + '-RA7-123';
+      }
+
+      $('new-key-name').addEventListener('input', function () {
+        $('key-preview').textContent = buildFormattedKey($('new-key-name').value);
+      });
+
+      /* معاينة اسم اللاعب */
+      $('base-name').addEventListener('input', function () {
+        const raw = $('base-name').value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 9) || 'RAHIM';
+        const digits = '482910375'.slice(0, Math.max(2, 12 - raw.length));
+        $('name-preview').textContent = (raw + digits).slice(0, 12);
+      });
+
+      /* إدارة الجلسة */
+      function applySession(info) {
+        const pill = $('session-pill');
+        const logoutBtn = $('logout-btn');
+        const loginSec = $('login-section');
+        const ownerPanel = $('owner-panel');
+        const genSec = $('generator-section');
+
+        if (!info || !info.authenticated) {
+          pill.className = 'pill';
+          pill.textContent = 'غير مسجل';
+          logoutBtn.classList.add('hidden');
+          loginSec.classList.remove('hidden');
+          ownerPanel.classList.add('hidden');
+          genSec.classList.add('hidden');
+          return;
+        }
+
+        logoutBtn.classList.remove('hidden');
+        loginSec.classList.add('hidden');
+        genSec.classList.remove('hidden');
+
+        if (info.role === 'owner') {
+          pill.className = 'pill owner';
+          pill.textContent = 'المالك: ' + (info.label || 'OWNER');
+          ownerPanel.classList.remove('hidden');
+          loadOwnerKeys();
+        } else {
+          pill.className = 'pill user';
+          pill.textContent = info.access_key + ' (' + info.current_users + '/' + info.max_users + ')';
+          ownerPanel.classList.add('hidden');
+        }
+      }
+
+      async function checkSession() {
+        try {
+          const res = await fetch('/api/session', { credentials: 'same-origin' });
+          const data = await res.json();
+          applySession(data);
+        } catch (e) {
+          applySession(null);
+        }
+      }
+
+      $('form-key-login').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const key = $('access-key-input').value.trim();
+        if (!key) return toast('اكتب كلمة السر أولاً');
+        $('btn-key-login').disabled = true;
+        try {
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'key', key: key })
+          });
+          const data = await res.json();
+          if (!data.ok) {
+            toast(data.error || 'كلمة السر غير صحيحة');
+            return;
+          }
+          applySession(data.session);
+          toast('تم الدخول بنجاح');
+        } catch (err) {
+          toast('خطأ في الاتصال');
+        } finally {
+          $('btn-key-login').disabled = false;
+        }
+      });
+
+      $('form-owner-login').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const username = $('owner-user-input').value.trim();
+        const password = $('owner-pass-input').value;
+        $('btn-owner-login').disabled = true;
+        try {
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'owner', username: username, password: password })
+          });
+          const data = await res.json();
+          if (!data.ok) {
+            toast(data.error || 'بيانات المالك غير صحيحة');
+            return;
+          }
+          applySession(data.session);
+          toast('مرحباً بك في حساب المالك');
+        } catch (err) {
+          toast('خطأ في الاتصال');
+        } finally {
+          $('btn-owner-login').disabled = false;
+        }
+      });
+
+      $('logout-btn').addEventListener('click', async function () {
+        try {
+          await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+        } catch (e) {}
+        checkSession();
+      });
+
+      /* لوحة المالك */
+      async function loadOwnerKeys() {
+        try {
+          const res = await fetch('/api/owner/keys', { credentials: 'same-origin' });
+          const data = await res.json();
+          if (!data.ok) return;
+          const tbody = $('keys-tbody');
+          tbody.innerHTML = '';
+          (data.keys || []).forEach(function (item) {
+            const tr = document.createElement('tr');
+            tr.innerHTML =
+              '<td class="mono">' + esc(item.key) + '</td>' +
+              '<td>' + item.current_users + ' / ' + item.max_users + '</td>' +
+              '<td>' + (item.active ? 'نشط' : 'متوقف') + '</td>' +
+              '<td>' +
+                '<button type="button" class="btn btn-ghost mini act-copy">نسخ</button> ' +
+                '<button type="button" class="btn btn-ghost mini act-toggle">تبديل</button> ' +
+                '<button type="button" class="btn btn-err mini act-del">حذف</button>' +
+              '</td>';
+
+            tr.querySelector('.act-copy').addEventListener('click', function () {
+              copyText(item.key, 'المفتاح');
+            });
+            tr.querySelector('.act-toggle').addEventListener('click', async function () {
+              await fetch('/api/owner/keys/toggle', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: item.key })
+              });
+              loadOwnerKeys();
+            });
+            tr.querySelector('.act-del').addEventListener('click', async function () {
+              await fetch('/api/owner/keys/delete', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ key: item.key })
+              });
+              loadOwnerKeys();
+            });
+
+            tbody.appendChild(tr);
+          });
+        } catch (e) {}
+      }
+
+      $('btn-refresh-keys').addEventListener('click', loadOwnerKeys);
+
+      $('btn-create-key').addEventListener('click', async function () {
+        const finalKey = buildFormattedKey($('new-key-name').value);
+        const maxUsers = Math.max(1, Math.min(500, parseInt($('new-key-users').value, 10) || 4));
+        $('btn-create-key').disabled = true;
+        try {
+          const res = await fetch('/api/owner/keys/create', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: finalKey, max_users: maxUsers })
+          });
+          const data = await res.json();
+          if (!data.ok) {
+            toast(data.error || 'تعذر إنشاء المفتاح');
+            return;
+          }
+          $('new-key-name').value = '';
+          $('key-preview').textContent = 'VIP-RA7-123';
+          copyText(data.key, 'المفتاح الجديد: ' + data.key);
+          loadOwnerKeys();
+        } catch (e) {
+          toast('حدث خطأ');
+        } finally {
+          $('btn-create-key').disabled = false;
+        }
+      });
+
+      /* عرض الحسابات */
+      function formatLine(acc, idx) {
+        return (idx + 1) + '. ' + acc.nickname + ' | UID: ' + acc.uid + ' | PASS: ' + acc.password;
+      }
+
+      function renderAccounts() {
+        const box = $('accounts-container');
+        box.innerHTML = '';
+        $('acc-count').textContent = accounts.length;
+
+        const hasItems = accounts.length > 0;
+        $('copy-all-btn').disabled = !hasItems;
+        $('copy-json-btn').disabled = !hasItems;
+        $('dl-json-btn').disabled = !hasItems;
+
+        accounts.forEach(function (acc, i) {
+          const card = document.createElement('div');
+          card.className = 'acc-item';
+          card.innerHTML =
+            '<div class="acc-head">' +
+              '<div class="acc-main">' +
+                '<span>#' + (i + 1) + '</span>' +
+                '<span class="acc-nick">' + esc(acc.nickname) + '</span>' +
+                '<span class="acc-uid">UID: ' + esc(acc.uid) + '</span>' +
+              '</div>' +
+              '<div class="toolbar" style="margin:0;">' +
+                '<button type="button" class="btn btn-ghost mini btn-copy-one">نسخ</button>' +
+                '<button type="button" class="btn btn-ghost mini btn-copy-json">JSON</button>' +
+                '<button type="button" class="btn btn-ghost mini btn-det">تفاصيل</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="acc-details">' +
+              '<div>PASS: ' + esc(acc.password) + '</div>' +
+              '<div>OPEN_ID: ' + esc(acc.open_id) + '</div>' +
+            '</div>';
+
+          const det = card.querySelector('.acc-details');
+          card.querySelector('.btn-copy-one').addEventListener('click', function () {
+            copyText(formatLine(acc, i), 'الحساب');
+          });
+          card.querySelector('.btn-copy-json').addEventListener('click', function () {
+            copyText(JSON.stringify(acc, null, 2), 'JSON');
+          });
+          card.querySelector('.btn-det').addEventListener('click', function () {
+            det.classList.toggle('open');
+          });
+
+          box.appendChild(card);
+        });
+      }
+
+      $('copy-all-btn').addEventListener('click', function () {
+        if (!accounts.length) return;
+        copyText(accounts.map(formatLine).join('\n'), 'جميع الحسابات');
+      });
+
+      $('copy-json-btn').addEventListener('click', function () {
+        if (!accounts.length) return;
+        copyText(JSON.stringify(accounts, null, 2), 'JSON');
+      });
+
+      $('dl-json-btn').addEventListener('click', function () {
+        if (!accounts.length) return;
+        const blob = new Blob([JSON.stringify(accounts, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'accounts_' + Date.now() + '.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        toast('تم التحميل');
+      });
+
+      $('clear-btn').addEventListener('click', function () {
+        accounts = [];
+        renderAccounts();
+        setStatus('CLEARED');
+      });
+
+      /* التوليد */
+      $('gen-btn').addEventListener('click', async function () {
+        const region = $('region-select').value;
+        const baseName = $('base-name').value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 9) || 'RAHIM';
+        const count = Math.max(1, Math.min(100, parseInt($('count-input').value, 10) || 1));
+
+        $('gen-btn').disabled = true;
+        setStatus('GENERATING (' + count + ')...');
+        await keepScreenAwake(true);
+
+        try {
+          const res = await fetch('/api/generate', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ region: region, base_name: baseName, count: count })
+          });
+          const data = await res.json();
+
+          if (data.session) applySession(data.session);
+
+          if (data.accounts && data.accounts.length) {
+            accounts = accounts.concat(data.accounts);
+            renderAccounts();
+            setStatus('DONE: +' + data.accounts.length);
+            toast('تم توليد ' + data.accounts.length + ' حساب');
+          } else {
+            const errMsg = (data.errors && data.errors[0]) || data.error || 'فشل التوليد';
+            setStatus('ERROR: ' + errMsg);
+            toast(errMsg);
+          }
+        } catch (e) {
+          setStatus('ERROR: ' + e.message);
+          toast('حدث خطأ أثناء التوليد');
+        } finally {
+          await keepScreenAwake(false);
+          $('gen-btn').disabled = false;
+        }
+      });
+
+      checkSession();
+    })();
   </script>
 </body>
 </html>
