@@ -177,13 +177,10 @@ def current_session_info():
     return {"authenticated": False, "role": None}
 
 
-# ============================================================
-# NICKNAME BUILDER (YAHYA / Custom Name + Hangul Space + Superscript)
-# ============================================================
-NICK_SEPARATOR = "ã¤"
+NICK_SEPARATOR = "ㅤ"
 _SUPERSCRIPT_MAP = {
-    "0": "â°", "1": "Â¹", "2": "Â²", "3": "Â³", "4": "â´",
-    "5": "âµ", "6": "â¶", "7": "â·", "8": "â¸", "9": "â¹",
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
 }
 
 
@@ -259,16 +256,17 @@ def xor_open_id(open_id: str) -> bytes:
 
 
 class SimpleResponse:
-    def __init__(self, status_code, content):
+    def __init__(self, status_code, content, error_detail=""):
         self.status_code = status_code
         self.content = content
         self.text = content.decode("utf-8", errors="ignore")
+        self.error_detail = error_detail
 
     def json(self):
         return json.loads(self.text)
 
 
-def http_post(url, data=None, headers=None, timeout=30):
+def http_post(url, data=None, headers=None, timeout=30, step="request"):
     RATE.wait()
     if isinstance(data, str):
         data = data.encode("utf-8")
@@ -289,7 +287,11 @@ def http_post(url, data=None, headers=None, timeout=30):
         with opener.open(req, timeout=timeout) as resp:
             return SimpleResponse(resp.getcode(), resp.read())
     except urllib.error.HTTPError as e:
-        return SimpleResponse(e.code, e.read())
+        body = e.read()
+        snippet = body.decode("utf-8", errors="ignore").strip().replace("\n", " ")[:180]
+        print(f"[HTTP_ERR] step={step} code={e.code} url={url} body={snippet}", flush=True)
+        detail = f"HTTP {e.code} [{step}]" + (f": {snippet}" if snippet else "")
+        return SimpleResponse(e.code, body, error_detail=detail)
 
 
 def retry_step(func, retries=3, delay=1.0, backoff=2.0):
@@ -418,12 +420,12 @@ def register_guest(password):
         "Connection": "Keep-Alive",
         "Authorization": f"Signature {sig}",
     }
-    r = http_post(OAUTH_REGISTER_URL, data=body, headers=headers, timeout=15)
+    r = http_post(OAUTH_REGISTER_URL, data=body, headers=headers, timeout=15, step="register_guest")
     if r.status_code != 200:
-        raise RuntimeError(f"HTTP {r.status_code}")
+        raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [register_guest]")
     d = r.json()
     if d.get("code") != 0:
-        raise RuntimeError(f"register failed: {d.get('message')}")
+        raise RuntimeError(f"register failed [register_guest]: {d.get('message')}")
     return str(d["data"]["uid"])
 
 
@@ -443,14 +445,14 @@ def get_token(uid, password):
         "Content-Type": "application/x-www-form-urlencoded",
         "Connection": "Keep-Alive",
     }
-    r = http_post(OAUTH_TOKEN_URL, data=body, headers=headers, timeout=30)
+    r = http_post(OAUTH_TOKEN_URL, data=body, headers=headers, timeout=30, step="get_token")
     if r.status_code != 200:
-        raise RuntimeError(f"HTTP {r.status_code}")
+        raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [get_token]")
     d = r.json()
     at = d.get("access_token")
     oi = d.get("open_id")
     if not at or not oi:
-        raise RuntimeError("token missing fields")
+        raise RuntimeError(f"token missing fields [get_token]: {str(d)[:120]}")
     return at, oi
 
 
@@ -483,13 +485,13 @@ def send_major_register(region, nickname, access_token, open_id):
         "X-Unity-Version": "2018.4.12f1",
         "Content-Length": str(len(encrypted)),
     }
-    r = http_post(MAJOR_REGISTER_URL, data=encrypted, headers=headers, timeout=30)
+    r = http_post(MAJOR_REGISTER_URL, data=encrypted, headers=headers, timeout=30, step="send_major_register")
     if r.status_code != 200:
-        raise RuntimeError(f"HTTP {r.status_code}")
+        raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_major_register]")
     parsed = parse_proto(r.content)
     aid = parsed.get(3)
     if not aid:
-        raise RuntimeError("no account_id")
+        raise RuntimeError("no account_id [send_major_register]")
     return int(aid)
 
 
@@ -508,9 +510,9 @@ def send_newbie(account_id, choice=3):
         "X-Unity-Version": "2018.4.12f1",
         "Content-Length": str(len(encrypted)),
     }
-    r = http_post(NEWBIE_URL, headers=headers, data=encrypted, timeout=30)
+    r = http_post(NEWBIE_URL, headers=headers, data=encrypted, timeout=30, step="send_newbie")
     if r.status_code != 200:
-        raise RuntimeError(f"HTTP {r.status_code}")
+        raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_newbie]")
     return True
 
 
@@ -561,9 +563,9 @@ def send_major_login(region, access_token, open_id, platform="4"):
         "X-Unity-Version": "2018.4.12f1",
         "Content-Length": str(len(encrypted)),
     }
-    r = http_post(MAJOR_LOGIN_URL, data=encrypted, headers=headers, timeout=30)
+    r = http_post(MAJOR_LOGIN_URL, data=encrypted, headers=headers, timeout=30, step="send_major_login")
     if r.status_code != 200:
-        raise RuntimeError(f"HTTP {r.status_code}")
+        raise RuntimeError(r.error_detail or f"HTTP {r.status_code} [send_major_login]")
 
     raw = r.content
     for buf in (aes_decrypt(raw), raw[64:] if len(raw) > 64 else b"", raw):
@@ -590,7 +592,7 @@ def send_major_login(region, access_token, open_id, platform="4"):
             k = sixteen[-2] if len(sixteen) >= 2 else AES_KEY
             i_ = sixteen[-1] if len(sixteen) >= 2 else AES_IV
             return jwt, k, i_
-    raise RuntimeError("no JWT")
+    raise RuntimeError("no JWT [send_major_login]")
 
 
 def generate_one_backend(idx, region, base_name="RAHIM", retries=3):
@@ -637,7 +639,8 @@ def generate_one_backend(idx, region, base_name="RAHIM", retries=3):
 
     except Exception as e:
         err_msg = f"{type(e).__name__}: {e}"
-        log_failure(idx, uid or "-", "generate", err_msg[:160])
+        print(f"[GEN_ERR] idx={idx} uid={uid or '-'} err={err_msg}", flush=True)
+        log_failure(idx, uid or "-", "generate", err_msg[:220])
         return {"ok": False, "error": err_msg}
 
 
@@ -670,24 +673,24 @@ def api_login():
             session.clear()
             session["role"] = "owner"
             return jsonify({"ok": True, "session": current_session_info()})
-        return jsonify({"ok": False, "error": "Ø¨ÙØ§ÙØ§Øª Ø¯Ø®ÙÙ Ø§ÙÙØ§ÙÙ ØºÙØ± ØµØ­ÙØ­Ø©."}), 401
+        return jsonify({"ok": False, "error": "بيانات دخول المالك غير صحيحة."}), 401
 
     code = str(payload.get("key", "")).strip().upper()
     if not code:
-        return jsonify({"ok": False, "error": "Ø£Ø¯Ø®Ù ÙÙÙØ© Ø§ÙØ³Ø± / Ø§ÙÙÙØªØ§Ø­ Ø£ÙÙØ§Ù."}), 400
+        return jsonify({"ok": False, "error": "أدخل كلمة السر / المفتاح أولاً."}), 400
 
     fp = get_client_fingerprint()
     with _keys_lock:
         data = load_keys_data()
         entry = data["keys"].get(code)
         if not entry or not entry.get("active", True):
-            return jsonify({"ok": False, "error": "ÙÙÙØ© Ø§ÙØ³Ø± ØºÙØ± ØµØ§ÙØ­Ø© Ø£Ù ÙØªÙÙÙØ©."}), 403
+            return jsonify({"ok": False, "error": "كلمة السر غير صالحة أو متوقفة."}), 403
 
         max_users = max(1, int(entry.get("max_users", 1)))
         used_users = list(entry.get("used_users") or [])
         if fp not in used_users:
             if len(used_users) >= max_users:
-                return jsonify({"ok": False, "error": f"Ø§ÙØªÙÙ Ø§ÙØ¹Ø¯Ø¯ Ø§ÙÙØ³ÙÙØ­ ÙÙØ°Ù Ø§ÙÙÙÙØ© ({max_users} Ø£Ø´Ø®Ø§Øµ)."}), 403
+                return jsonify({"ok": False, "error": f"اكتمل العدد المسموح لهذه الكلمة ({max_users} أشخاص)."}), 403
             used_users.append(fp)
             entry["used_users"] = used_users
             save_keys_data_unlocked(data)
@@ -708,7 +711,7 @@ def api_logout():
 def api_owner_list_keys():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
 
     data = load_keys_data()
     items = []
@@ -732,7 +735,7 @@ def api_owner_list_keys():
 def api_owner_create_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
 
     payload = request.get_json(silent=True) or {}
     custom_key = "".join(ch for ch in str(payload.get("key", "")).strip().upper() if ch.isalnum() or ch in "-_")
@@ -749,7 +752,7 @@ def api_owner_create_key():
     with _keys_lock:
         data = load_keys_data()
         if custom_key in data["keys"]:
-            return jsonify({"ok": False, "error": "ÙØ°Ø§ Ø§ÙÙÙØªØ§Ø­ ÙÙØ¬ÙØ¯ ÙØ³Ø¨ÙØ§Ù."}), 400
+            return jsonify({"ok": False, "error": "هذا المفتاح موجود مسبقاً."}), 400
         data["keys"][custom_key] = {
             "max_users": max_users,
             "used_users": [],
@@ -766,14 +769,14 @@ def api_owner_create_key():
 def api_owner_toggle_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
 
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("key", "")).strip().upper()
     with _keys_lock:
         data = load_keys_data()
         if code not in data["keys"]:
-            return jsonify({"ok": False, "error": "Ø§ÙÙÙÙØ© ØºÙØ± ÙÙØ¬ÙØ¯Ø©."}), 404
+            return jsonify({"ok": False, "error": "الكلمة غير موجودة."}), 404
         data["keys"][code]["active"] = not bool(data["keys"][code].get("active", True))
         save_keys_data_unlocked(data)
     return jsonify({"ok": True})
@@ -783,7 +786,7 @@ def api_owner_toggle_key():
 def api_owner_delete_key():
     info = current_session_info()
     if info.get("role") != "owner":
-        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+        return jsonify({"ok": False, "error": "صلاحية المالك مطلوبة."}), 403
 
     payload = request.get_json(silent=True) or {}
     code = str(payload.get("key", "")).strip().upper()
@@ -799,7 +802,7 @@ def api_owner_delete_key():
 def generate():
     info = current_session_info()
     if not info.get("authenticated"):
-        return jsonify({"success": False, "error": "ÙØ¬Ø¨ ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ Ø¨ÙÙÙØ© Ø³Ø± Ø£Ù Ø­Ø³Ø§Ø¨ Ø§ÙÙØ§ÙÙ Ø£ÙÙØ§Ù."}), 401
+        return jsonify({"success": False, "error": "يجب تسجيل الدخول بكلمة سر أو حساب المالك أولاً."}), 401
 
     data = request.get_json(silent=True) or {}
     region = str(data.get('region', 'ME')).upper()
