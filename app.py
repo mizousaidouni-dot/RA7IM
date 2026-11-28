@@ -13,15 +13,24 @@ import urllib3
 from datetime import datetime
 from Crypto.Cipher import AES
 from Crypto.Util.Padding import pad
-from flask import Flask, request, jsonify, render_template_string
+from flask import Flask, request, jsonify, render_template, render_template_string, session
 import requests
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_DIR = os.path.join(BASE_DIR, "templates")
+ACCOUNTS_DIR = os.environ.get("VEXSOR_ACCOUNTS_DIR", os.path.join(BASE_DIR, "VEXSOR_ACCOUNTS"))
+KEYS_FILE = os.environ.get("VEXSOR_KEYS_FILE", os.path.join(BASE_DIR, "access_keys.json"))
+
+OWNER_USERNAME = os.environ.get("OWNER_USERNAME", "OWNER")
+OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "RAHIM@OWNER2026")
+
 EXIT = False
 SUCCESS_COUNT = 0
 LOCK = threading.Lock()
-ACCOUNTS_DIR = os.environ.get("VEXSOR_ACCOUNTS_DIR", "VEXSOR_ACCOUNTS")
+_keys_lock = threading.RLock()
+
 API_HEX_KEY = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
 API_SECRET_KEY = "2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3"
 AES_KEY_G = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
@@ -54,6 +63,75 @@ def safe_exit(signum=None, frame=None):
 
 signal.signal(signal.SIGINT, safe_exit)
 signal.signal(signal.SIGTERM, safe_exit)
+
+
+def _default_keys_data():
+    return {
+        "keys": {
+            "RAHIM-VIP-4": {
+                "max_users": 4,
+                "used_users": [],
+                "generations_used": 0,
+                "active": True,
+                "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+        }
+    }
+
+
+def save_keys_data_unlocked(data):
+    os.makedirs(os.path.dirname(os.path.abspath(KEYS_FILE)), exist_ok=True)
+    tmp_file = KEYS_FILE + ".tmp"
+    with open(tmp_file, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp_file, KEYS_FILE)
+
+
+def load_keys_data():
+    with _keys_lock:
+        if not os.path.exists(KEYS_FILE):
+            data = _default_keys_data()
+            save_keys_data_unlocked(data)
+            return data
+        try:
+            with open(KEYS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict) or not isinstance(data.get("keys"), dict):
+                data = _default_keys_data()
+            return data
+        except Exception:
+            return _default_keys_data()
+
+
+def get_client_fingerprint():
+    ua = request.headers.get("User-Agent", "")
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
+    first_ip = ip.split(",")[0].strip()
+    return hashlib.sha256(f"{first_ip}|{ua}".encode("utf-8")).hexdigest()[:16]
+
+
+def current_session_info():
+    role = session.get("role")
+    if role == "owner":
+        return {"authenticated": True, "role": "owner", "label": OWNER_USERNAME}
+    if role == "user":
+        code = (session.get("access_key") or "").strip().upper()
+        data = load_keys_data()
+        entry = data["keys"].get(code)
+        if entry and entry.get("active", True):
+            max_u = int(entry.get("max_users", 1))
+            used_u = entry.get("used_users") or []
+            return {
+                "authenticated": True,
+                "role": "user",
+                "access_key": code,
+                "max_users": max_u,
+                "current_users": len(used_u),
+                "remaining_slots": max(0, max_u - len(used_u)),
+                "generations_used": int(entry.get("generations_used", 0)),
+            }
+        session.clear()
+    return {"authenticated": False, "role": None}
 
 
 def encode_varint(n):
@@ -132,7 +210,7 @@ def parse_protobuf(data):
 
 
 def encrypt_api(plain_bytes):
-    cipher = AES.new(AES_KEY_G, AES.MODE_CBC, AES_IV_G)
+    cipher = AES.new(AES_KEY_G, AES_MODE_CBC, AES_IV_G)
     return cipher.encrypt(pad(plain_bytes, 16))
 
 
@@ -717,23 +795,22 @@ def update_bio_via_credentials(uid, password, bio_text, region="ME", jwt_token="
     return {"ok": True, "uid": str(uid), "bio": bio_text, "bio_status": "ok"}
 
 
-web_app = Flask(__name__)
+web_app = Flask(__name__, template_folder=TEMPLATE_DIR)
 web_app.secret_key = os.environ.get("FLASK_SECRET_KEY", "vexsor_web_secret_2026")
 
-HTML_PAGE = """<!DOCTYPE html>
+FALLBACK_HTML = """<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VEXSOR - Generate, Activate and Bio</title>
+  <title>VEXSOR Panel</title>
   <style>
     body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
-    .container { max-width: 920px; margin: auto; }
-    h1 { color: #38bdf8; margin-bottom: 6px; }
+    .container { max-width: 960px; margin: auto; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 18px; margin-bottom: 18px; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
     input, select, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; font-size: 14px; }
-    input, select { background: #0f172a; color: #f8fafc; flex: 1; min-width: 160px; }
+    input, select { background: #0f172a; color: #f8fafc; flex: 1; min-width: 150px; }
     button { background: #0284c7; color: #fff; border: none; cursor: pointer; font-weight: bold; }
     button:hover { background: #0369a1; }
     pre { background: #090d16; padding: 12px; border-radius: 8px; overflow-x: auto; color: #a7f3d0; font-size: 13px; }
@@ -741,23 +818,42 @@ HTML_PAGE = """<!DOCTYPE html>
 </head>
 <body>
   <div class="container">
-    <h1>VEXSOR Control Panel</h1>
-    <p>ØªÙÙÙØ¯ Ø­Ø³Ø§Ø¨Ø§Øª ÙÙØ¹ÙØ©Ø ØªÙØ¹ÙÙ Ø­Ø³Ø§Ø¨ ÙÙØ¬ÙØ¯Ø ÙØªØºÙÙØ± Ø§ÙØ¨Ø§ÙÙ ÙØ¨Ø§Ø´Ø±Ø© Ø¹Ø¨Ø± Ø§ÙÙÙÙØ¹.</p>
+    <h2>VEXSOR Control Panel</h2>
+
+    <div class="card">
+      <h3>ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ (ÙÙØªØ§Ø­ ÙØµÙÙ Ø£Ù Ø­Ø³Ø§Ø¨ Ø§ÙÙØ§ÙÙ)</h3>
+      <div class="row">
+        <input id="accessKeyInput" placeholder="ÙÙØªØ§Ø­ Ø§ÙÙØµÙÙ (ÙØ«Ø§Ù: RAHIM-VIP-4)" />
+        <button onclick="loginWithKey()">Ø¯Ø®ÙÙ Ø¨Ø§ÙÙÙØªØ§Ø­</button>
+      </div>
+      <div class="row">
+        <input id="ownerUser" placeholder="Ø§Ø³Ù Ø§ÙÙØ§ÙÙ" value="OWNER" />
+        <input id="ownerPass" type="password" placeholder="ÙÙÙØ© ÙØ±ÙØ± Ø§ÙÙØ§ÙÙ" />
+        <button onclick="loginOwner()">Ø¯Ø®ÙÙ Ø§ÙÙØ§ÙÙ</button>
+        <button onclick="logoutSession()">Ø®Ø±ÙØ¬</button>
+      </div>
+      <pre id="sessionBox">Ø¬Ø§Ø±Ù Ø§ÙØªØ­ÙÙ ÙÙ Ø§ÙØ¬ÙØ³Ø©...</pre>
+    </div>
+
+    <div class="card">
+      <h3>Ø¥Ø¯Ø§Ø±Ø© ÙÙØ§ØªÙØ­ Ø§ÙÙØµÙÙ (ÙÙÙØ§ÙÙ ÙÙØ·)</h3>
+      <div class="row">
+        <input id="newKeyName" placeholder="Ø§Ø³Ù Ø§ÙÙÙØªØ§Ø­ (ÙØ«Ø§Ù: VIP-TEST)" />
+        <input id="newKeyMax" type="number" min="1" max="500" value="4" />
+        <button onclick="createKey()">Ø¥ÙØ´Ø§Ø¡ ÙÙØªØ§Ø­</button>
+        <button onclick="listKeys()">ØªØ­Ø¯ÙØ« Ø§ÙÙÙØ§ØªÙØ­</button>
+      </div>
+      <pre id="keysBox">-</pre>
+    </div>
 
     <div class="card">
       <h3>1) ØªÙÙÙØ¯ Ø­Ø³Ø§Ø¨Ø§Øª ÙÙØ¹ÙØ©</h3>
       <div class="row">
         <input id="genPrefix" placeholder="Ø¨Ø§Ø¯Ø¦Ø© Ø§ÙØ§Ø³Ù" value="VXR" />
         <select id="genRegion">
-          <option value="ME">ME - Middle East</option>
-          <option value="IND">IND - India</option>
-          <option value="BD">BD - Bangladesh</option>
-          <option value="PK">PK - Pakistan</option>
-          <option value="SG">SG - Singapore</option>
-          <option value="ID">ID - Indonesia</option>
-          <option value="BR">BR - Brazil</option>
-          <option value="EU">EU - Europe</option>
-          <option value="US">US - USA</option>
+          <option value="ME">ME</option><option value="IND">IND</option><option value="BD">BD</option>
+          <option value="PK">PK</option><option value="SG">SG</option><option value="ID">ID</option>
+          <option value="BR">BR</option><option value="EU">EU</option><option value="US">US</option>
         </select>
         <input id="genCount" type="number" min="1" max="20" value="1" />
         <input id="genBio" placeholder="Ø¨Ø§ÙÙ ÙØ¨Ø¯Ø¦Ù (Ø§Ø®ØªÙØ§Ø±Ù)" />
@@ -771,15 +867,9 @@ HTML_PAGE = """<!DOCTYPE html>
         <input id="actUid" placeholder="UID" />
         <input id="actPass" placeholder="Password" />
         <select id="actRegion">
-          <option value="ME">ME</option>
-          <option value="IND">IND</option>
-          <option value="BD">BD</option>
-          <option value="PK">PK</option>
-          <option value="SG">SG</option>
-          <option value="ID">ID</option>
-          <option value="BR">BR</option>
-          <option value="EU">EU</option>
-          <option value="US">US</option>
+          <option value="ME">ME</option><option value="IND">IND</option><option value="BD">BD</option>
+          <option value="PK">PK</option><option value="SG">SG</option><option value="ID">ID</option>
+          <option value="BR">BR</option><option value="EU">EU</option><option value="US">US</option>
         </select>
         <button onclick="activateAccount()">ØªÙØ¹ÙÙ Ø§ÙØ­Ø³Ø§Ø¨</button>
       </div>
@@ -792,15 +882,9 @@ HTML_PAGE = """<!DOCTYPE html>
         <input id="bioPass" placeholder="Password" />
         <input id="bioJwt" placeholder="JWT Token (Ø§Ø®ØªÙØ§Ø±Ù)" />
         <select id="bioRegion">
-          <option value="ME">ME</option>
-          <option value="IND">IND</option>
-          <option value="BD">BD</option>
-          <option value="PK">PK</option>
-          <option value="SG">SG</option>
-          <option value="ID">ID</option>
-          <option value="BR">BR</option>
-          <option value="EU">EU</option>
-          <option value="US">US</option>
+          <option value="ME">ME</option><option value="IND">IND</option><option value="BD">BD</option>
+          <option value="PK">PK</option><option value="SG">SG</option><option value="ID">ID</option>
+          <option value="BR">BR</option><option value="EU">EU</option><option value="US">US</option>
         </select>
       </div>
       <div class="row">
@@ -818,7 +902,63 @@ HTML_PAGE = """<!DOCTYPE html>
 
   <script>
     const out = document.getElementById("output");
-    function show(data) { out.textContent = JSON.stringify(data, null, 2); }
+    const sessBox = document.getElementById("sessionBox");
+    const keysBox = document.getElementById("keysBox");
+    const show = (data) => { out.textContent = JSON.stringify(data, null, 2); };
+
+    async function refreshSession() {
+      const res = await fetch("/api/session");
+      const data = await res.json();
+      sessBox.textContent = JSON.stringify(data, null, 2);
+      if (data.role === "owner") listKeys();
+    }
+
+    async function loginWithKey() {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ mode: "key", key: document.getElementById("accessKeyInput").value })
+      });
+      show(await res.json());
+      refreshSession();
+    }
+
+    async function loginOwner() {
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          mode: "owner",
+          username: document.getElementById("ownerUser").value,
+          password: document.getElementById("ownerPass").value
+        })
+      });
+      show(await res.json());
+      refreshSession();
+    }
+
+    async function logoutSession() {
+      await fetch("/api/logout", { method: "POST" });
+      refreshSession();
+    }
+
+    async function createKey() {
+      const res = await fetch("/api/owner/keys/create", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          key: document.getElementById("newKeyName").value,
+          max_users: parseInt(document.getElementById("newKeyMax").value || "4", 10)
+        })
+      });
+      show(await res.json());
+      listKeys();
+    }
+
+    async function listKeys() {
+      const res = await fetch("/api/owner/keys");
+      keysBox.textContent = JSON.stringify(await res.json(), null, 2);
+    }
 
     async function generateAccounts() {
       show("Ø¬Ø§Ø±Ù Ø§ÙØªÙÙÙØ¯ ÙØ§ÙØªÙØ¹ÙÙ...");
@@ -833,6 +973,7 @@ HTML_PAGE = """<!DOCTYPE html>
         })
       });
       show(await res.json());
+      refreshSession();
     }
 
     async function activateAccount() {
@@ -869,6 +1010,8 @@ HTML_PAGE = """<!DOCTYPE html>
       const res = await fetch("/api/accounts");
       show(await res.json());
     }
+
+    refreshSession();
   </script>
 </body>
 </html>
@@ -877,13 +1020,160 @@ HTML_PAGE = """<!DOCTYPE html>
 
 @web_app.route("/")
 def web_home():
-    return render_template_string(HTML_PAGE)
+    index_path = os.path.join(TEMPLATE_DIR, "index.html")
+    if os.path.exists(index_path):
+        return render_template("index.html")
+    return render_template_string(FALLBACK_HTML)
+
+
+@web_app.route("/health")
+def health():
+    return jsonify({"status": "ok"}), 200
+
+
+@web_app.route("/api/session", methods=["GET"])
+def api_session():
+    return jsonify(current_session_info())
+
+
+@web_app.route("/api/login", methods=["POST"])
+def api_login():
+    payload = request.get_json(silent=True) or {}
+    mode = str(payload.get("mode", "key")).lower()
+
+    if mode == "owner":
+        username = str(payload.get("username", "")).strip()
+        password = str(payload.get("password", ""))
+        if username == OWNER_USERNAME and password == OWNER_PASSWORD:
+            session.clear()
+            session["role"] = "owner"
+            return jsonify({"ok": True, "session": current_session_info()})
+        return jsonify({"ok": False, "error": "Ø¨ÙØ§ÙØ§Øª Ø¯Ø®ÙÙ Ø§ÙÙØ§ÙÙ ØºÙØ± ØµØ­ÙØ­Ø©."}), 401
+
+    code = str(payload.get("key", "")).strip().upper()
+    if not code:
+        return jsonify({"ok": False, "error": "Ø£Ø¯Ø®Ù ÙÙØªØ§Ø­ Ø§ÙÙØµÙÙ Ø£ÙÙØ§Ù."}), 400
+
+    fp = get_client_fingerprint()
+    with _keys_lock:
+        data = load_keys_data()
+        entry = data["keys"].get(code)
+        if not entry or not entry.get("active", True):
+            return jsonify({"ok": False, "error": "ÙÙØªØ§Ø­ Ø§ÙÙØµÙÙ ØºÙØ± ØµØ§ÙØ­ Ø£Ù ÙØªÙÙÙ."}), 403
+
+        max_users = max(1, int(entry.get("max_users", 1)))
+        used_users = list(entry.get("used_users") or [])
+        if fp not in used_users:
+            if len(used_users) >= max_users:
+                return jsonify({"ok": False, "error": f"Ø§ÙØªÙÙ Ø§ÙØ¹Ø¯Ø¯ Ø§ÙÙØ³ÙÙØ­ ÙÙØ°Ø§ Ø§ÙÙÙØªØ§Ø­ ({max_users} Ø£Ø´Ø®Ø§Øµ)."}), 403
+            used_users.append(fp)
+            entry["used_users"] = used_users
+            save_keys_data_unlocked(data)
+
+    session.clear()
+    session["role"] = "user"
+    session["access_key"] = code
+    return jsonify({"ok": True, "session": current_session_info()})
+
+
+@web_app.route("/api/logout", methods=["POST"])
+def api_logout():
+    session.clear()
+    return jsonify({"ok": True, "session": current_session_info()})
+
+
+@web_app.route("/api/owner/keys", methods=["GET"])
+def api_owner_list_keys():
+    info = current_session_info()
+    if info.get("role") != "owner":
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+    data = load_keys_data()
+    items = []
+    for k, v in data["keys"].items():
+        used = v.get("used_users") or []
+        max_u = int(v.get("max_users", 1))
+        items.append({
+            "key": k,
+            "max_users": max_u,
+            "current_users": len(used),
+            "remaining": max(0, max_u - len(used)),
+            "generations_used": int(v.get("generations_used", 0)),
+            "active": bool(v.get("active", True)),
+            "created_at": v.get("created_at", ""),
+        })
+    items.sort(key=lambda x: x["created_at"], reverse=True)
+    return jsonify({"ok": True, "keys": items})
+
+
+@web_app.route("/api/owner/keys/create", methods=["POST"])
+def api_owner_create_key():
+    info = current_session_info()
+    if info.get("role") != "owner":
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+    payload = request.get_json(silent=True) or {}
+    custom_key = "".join(ch for ch in str(payload.get("key", "")).strip().upper() if ch.isalnum() or ch in "-_")
+    try:
+        max_users = max(1, min(500, int(payload.get("max_users", 4))))
+    except Exception:
+        max_users = 4
+    if not custom_key:
+        custom_key = "VIP-RA7-123"
+    elif not custom_key.endswith("-RA7-123"):
+        custom_key = f"{custom_key}-RA7-123"
+    with _keys_lock:
+        data = load_keys_data()
+        if custom_key in data["keys"]:
+            return jsonify({"ok": False, "error": "ÙØ°Ø§ Ø§ÙÙÙØªØ§Ø­ ÙÙØ¬ÙØ¯ ÙØ³Ø¨ÙØ§Ù."}), 400
+        data["keys"][custom_key] = {
+            "max_users": max_users,
+            "used_users": [],
+            "generations_used": 0,
+            "active": True,
+            "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        save_keys_data_unlocked(data)
+    return jsonify({"ok": True, "key": custom_key, "max_users": max_users})
+
+
+@web_app.route("/api/owner/keys/toggle", methods=["POST"])
+def api_owner_toggle_key():
+    info = current_session_info()
+    if info.get("role") != "owner":
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+    payload = request.get_json(silent=True) or {}
+    code = str(payload.get("key", "")).strip().upper()
+    with _keys_lock:
+        data = load_keys_data()
+        if code not in data["keys"]:
+            return jsonify({"ok": False, "error": "Ø§ÙÙÙØªØ§Ø­ ØºÙØ± ÙÙØ¬ÙØ¯."}), 404
+        data["keys"][code]["active"] = not bool(data["keys"][code].get("active", True))
+        save_keys_data_unlocked(data)
+    return jsonify({"ok": True})
+
+
+@web_app.route("/api/owner/keys/delete", methods=["POST"])
+def api_owner_delete_key():
+    info = current_session_info()
+    if info.get("role") != "owner":
+        return jsonify({"ok": False, "error": "ØµÙØ§Ø­ÙØ© Ø§ÙÙØ§ÙÙ ÙØ·ÙÙØ¨Ø©."}), 403
+    payload = request.get_json(silent=True) or {}
+    code = str(payload.get("key", "")).strip().upper()
+    with _keys_lock:
+        data = load_keys_data()
+        if code in data["keys"]:
+            del data["keys"][code]
+            save_keys_data_unlocked(data)
+    return jsonify({"ok": True})
 
 
 @web_app.route("/api/generate", methods=["POST"])
 def api_generate():
+    info = current_session_info()
+    if not info.get("authenticated"):
+        return jsonify({"success": False, "error": "ÙØ¬Ø¨ ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ Ø¨ÙÙØªØ§Ø­ ÙØµÙÙ Ø£Ù Ø­Ø³Ø§Ø¨ Ø§ÙÙØ§ÙÙ Ø£ÙÙØ§Ù."}), 401
+
     data = request.get_json(silent=True) or {}
-    prefix = data.get("prefix", "VXR")
+    prefix = data.get("prefix", data.get("base_name", "VXR"))
     region = str(data.get("region", "ME")).upper()
     bio = str(data.get("bio", "")).strip()
     try:
@@ -900,16 +1190,28 @@ def api_generate():
         else:
             errors.append(res.get("error", "Failed"))
 
+    if info.get("role") == "user" and created:
+        code = info.get("access_key")
+        with _keys_lock:
+            kdata = load_keys_data()
+            if code in kdata["keys"]:
+                kdata["keys"][code]["generations_used"] = int(kdata["keys"][code].get("generations_used", 0)) + len(created)
+                save_keys_data_unlocked(kdata)
+
     return jsonify({
         "success": len(created) > 0,
         "generated_count": len(created),
         "accounts": created,
         "errors": errors,
+        "session": current_session_info(),
     })
 
 
 @web_app.route("/api/activate", methods=["POST"])
 def api_activate():
+    info = current_session_info()
+    if not info.get("authenticated"):
+        return jsonify({"ok": False, "error": "ÙØ¬Ø¨ ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ Ø¨ÙÙØªØ§Ø­ ÙØµÙÙ Ø£Ù Ø­Ø³Ø§Ø¨ Ø§ÙÙØ§ÙÙ Ø£ÙÙØ§Ù."}), 401
     data = request.get_json(silent=True) or {}
     res = activate_existing_account(
         uid=str(data.get("uid", "")).strip(),
@@ -921,6 +1223,9 @@ def api_activate():
 
 @web_app.route("/api/bio", methods=["POST"])
 def api_bio():
+    info = current_session_info()
+    if not info.get("authenticated"):
+        return jsonify({"ok": False, "error": "ÙØ¬Ø¨ ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ Ø¨ÙÙØªØ§Ø­ ÙØµÙÙ Ø£Ù Ø­Ø³Ø§Ø¨ Ø§ÙÙØ§ÙÙ Ø£ÙÙØ§Ù."}), 401
     data = request.get_json(silent=True) or {}
     res = update_bio_via_credentials(
         uid=str(data.get("uid", "")).strip(),
@@ -935,6 +1240,9 @@ def api_bio():
 
 @web_app.route("/api/accounts", methods=["GET"])
 def api_accounts():
+    info = current_session_info()
+    if not info.get("authenticated"):
+        return jsonify({"success": False, "error": "ÙØ¬Ø¨ ØªØ³Ø¬ÙÙ Ø§ÙØ¯Ø®ÙÙ Ø£ÙÙØ§Ù."}), 401
     region = request.args.get("region")
     accs = load_accounts_by_region(region.upper() if region else None)
     return jsonify({"success": True, "count": len(accs), "accounts": accs})
@@ -1005,6 +1313,7 @@ def main_menu():
         region = input("Region (e.g. ME): ").strip().upper() or "ME"
         print(json.dumps(update_bio_via_credentials(uid, pwd, bio, region), indent=2, ensure_ascii=False))
     elif choice == "5":
+        load_keys_data()
         port = int(os.environ.get("PORT", 8080))
         print(f"Starting web server on http://0.0.0.0:{port}")
         web_app.run(host="0.0.0.0", port=port, debug=False)
@@ -1014,6 +1323,7 @@ def main_menu():
 
 if __name__ == "__main__":
     if os.environ.get("RUN_WEB", "0").strip() in ("1", "true", "yes"):
+        load_keys_data()
         port = int(os.environ.get("PORT", 8080))
         web_app.run(host="0.0.0.0", port=port, debug=False)
     else:
