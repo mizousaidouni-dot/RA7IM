@@ -430,14 +430,15 @@
           <input
             type="text"
             id="access-key-input"
-            name="user_access_key_field"
+            name="fld_k_918273"
             class="input mono"
-            autocomplete="off"
+            autocomplete="new-password"
             autocorrect="off"
-            autocapitalize="off"
+            autocapitalize="none"
             spellcheck="false"
             data-lpignore="true"
-            data-form-type="other"
+            data-1p-ignore="true"
+            data-bwignore="true"
             placeholder="أدخل كلمة السر"
           >
         </div>
@@ -673,16 +674,54 @@
       $('tab-key').addEventListener('click', function () { switchTab('key'); });
       $('tab-owner').addEventListener('click', function () { switchTab('owner'); });
 
-      /* تنظيف حقل مفتاح المستخدم العادي ومنع أي نص مضاف تلقائياً */
+      /* حماية الحقول من التعديل الخارجي أو اقتراحات/نصوص الكيبورد المدمجة عند اللصق */
       const keyInput = $('access-key-input');
       keyInput.value = '';
-      keyInput.addEventListener('input', function () {
-        const start = keyInput.selectionStart;
-        const cleaned = keyInput.value.replace(/\s+/g, '');
-        if (keyInput.value !== cleaned) {
-          keyInput.value = cleaned;
-          try { keyInput.setSelectionRange(start, start); } catch (e) {}
+      let isSanitizingKey = false;
+
+      function cleanKeyValue(el) {
+        if (isSanitizingKey) return;
+        isSanitizingKey = true;
+        const pos = el.selectionStart;
+        const cleaned = el.value.replace(/\s+/g, '');
+        if (el.value !== cleaned) {
+          el.value = cleaned;
+          try { el.setSelectionRange(pos, pos); } catch (e) {}
         }
+        isSanitizingKey = false;
+      }
+
+      keyInput.addEventListener('paste', function (e) {
+        e.preventDefault();
+        const pasted = (e.clipboardData || window.clipboardData || { getData: function () { return ''; } }).getData('text') || '';
+        const cleaned = pasted.replace(/\s+/g, '');
+        const start = keyInput.selectionStart != null ? keyInput.selectionStart : keyInput.value.length;
+        const end = keyInput.selectionEnd != null ? keyInput.selectionEnd : keyInput.value.length;
+        keyInput.value = keyInput.value.slice(0, start) + cleaned + keyInput.value.slice(end);
+        const nextPos = start + cleaned.length;
+        try { keyInput.setSelectionRange(nextPos, nextPos); } catch (err) {}
+      });
+
+      keyInput.addEventListener('input', function () { cleanKeyValue(keyInput); });
+      keyInput.addEventListener('change', function () { cleanKeyValue(keyInput); });
+
+      /* منع أي كيبورد أو إضافة خارجية من حشر نص في أي حقل نصي عند اللصق */
+      document.querySelectorAll('input[type="text"], input[type="password"]').forEach(function (inp) {
+        if (inp === keyInput) return;
+        inp.addEventListener('paste', function (e) {
+          const cd = e.clipboardData || window.clipboardData;
+          if (!cd) return;
+          const txt = cd.getData('text');
+          if (typeof txt === 'string') {
+            e.preventDefault();
+            const s = inp.selectionStart != null ? inp.selectionStart : inp.value.length;
+            const en = inp.selectionEnd != null ? inp.selectionEnd : inp.value.length;
+            inp.value = inp.value.slice(0, s) + txt + inp.value.slice(en);
+            const np = s + txt.length;
+            try { inp.setSelectionRange(np, np); } catch (err) {}
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        });
       });
 
       /* معاينة المفتاح بصيغة NAME-RA7-123 في لوحة المالك فقط */
