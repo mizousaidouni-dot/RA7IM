@@ -13,7 +13,7 @@ class Settings(BaseModel):
 
     # SMTP settings for real Gmail OTP delivery
     SMTP_HOST: str = "smtp.gmail.com"
-    SMTP_PORT: int = 587
+    SMTP_PORT: int = 465
     SMTP_USER: str = "rahimcsc9671@gmail.com"  # بريد Gmail المرسل لرمز التحقق
     SMTP_APP_PASSWORD: str = "yvpkmdjnjgrastsp"
 
