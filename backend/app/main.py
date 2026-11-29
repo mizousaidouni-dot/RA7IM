@@ -1,7 +1,10 @@
+from pathlib import Path
 import uuid
 from typing import Dict, Any
 from fastapi import FastAPI, HTTPException, Header, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr
 from .config import settings
 from .security import (
@@ -17,6 +20,12 @@ from .security import (
 from .services import generate_self_hosted_reply
 
 app = FastAPI(title=settings.APP_NAME, version="2.0.0")
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 app.add_middleware(
     CORSMiddleware,
@@ -79,6 +88,56 @@ def require_owner(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str,
     if user.get("role") != "owner" or user.get("username") != settings.OWNER_USERNAME:
         raise HTTPException(status_code=403, detail="Forbidden")
     return user
+
+def _serve_html_file(filename: str) -> HTMLResponse:
+    file_path = STATIC_DIR / filename
+    if file_path.exists():
+        return HTMLResponse(content=file_path.read_text(encoding="utf-8"))
+    return HTMLResponse(
+        status_code=404,
+        content=f"<h2>الملف {filename} غير موجود داخل backend/app/static/</h2>",
+    )
+
+@app.get("/", response_class=HTMLResponse)
+def root_page():
+    return _serve_html_file("index.html")
+
+@app.get("/index.html", response_class=HTMLResponse)
+def index_html_page():
+    return _serve_html_file("index.html")
+
+@app.get("/chat", response_class=HTMLResponse)
+@app.get("/chat.html", response_class=HTMLResponse)
+def chat_page():
+    return _serve_html_file("chat.html")
+
+@app.get("/auth", response_class=HTMLResponse)
+@app.get("/auth.html", response_class=HTMLResponse)
+def auth_page():
+    return _serve_html_file("auth.html")
+
+@app.get("/system", response_class=HTMLResponse)
+@app.get("/system.html", response_class=HTMLResponse)
+def system_page():
+    return _serve_html_file("system.html")
+
+@app.get("/styles.css")
+def styles_css_route():
+    css_file = STATIC_DIR / "styles.css"
+    if css_file.exists():
+        return FileResponse(css_file, media_type="text/css; charset=utf-8")
+    raise HTTPException(status_code=404, detail="styles.css not found")
+
+@app.get("/app.js")
+def app_js_route():
+    js_file = STATIC_DIR / "app.js"
+    if js_file.exists():
+        return FileResponse(js_file, media_type="application/javascript; charset=utf-8")
+    raise HTTPException(status_code=404, detail="app.js not found")
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "app": settings.APP_NAME, "version": "2.0.0"}
 
 @app.post("/auth/register")
 def register_user(req: RegisterRequest):
