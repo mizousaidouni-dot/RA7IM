@@ -1,5 +1,6 @@
 from pathlib import Path
 import uuid
+import asyncio
 from typing import Dict, Any
 from fastapi import FastAPI, HTTPException, Header, Depends
 from fastapi.middleware.cors import CORSMiddleware
@@ -95,7 +96,7 @@ def _serve_html_file(filename: str) -> HTMLResponse:
         return HTMLResponse(content=file_path.read_text(encoding="utf-8"))
     return HTMLResponse(
         status_code=404,
-        content=f"<h2>الملف {filename} غير موجود داخل backend/app/static/</h2>",
+        content=f"<h2>Ø§ÙÙÙÙ {filename} ØºÙØ± ÙÙØ¬ÙØ¯ Ø¯Ø§Ø®Ù backend/app/static/</h2>",
     )
 
 @app.get("/", response_class=HTMLResponse)
@@ -140,10 +141,16 @@ def health_check():
     return {"status": "ok", "app": settings.APP_NAME, "version": "2.0.0"}
 
 @app.post("/auth/register")
-def register_user(req: RegisterRequest):
+async def register_user(req: RegisterRequest):
     uname = req.username.strip()
+    if not uname:
+        raise HTTPException(status_code=400, detail="Username is required")
     if uname in USERS_DB:
         raise HTTPException(status_code=400, detail="Username already exists")
+    for existing in USERS_DB.values():
+        if existing["email"].lower() == str(req.email).lower():
+            raise HTTPException(status_code=400, detail="Email already registered")
+
     USERS_DB[uname] = {
         "username": uname,
         "email": str(req.email),
@@ -153,16 +160,16 @@ def register_user(req: RegisterRequest):
         "is_active": True,
     }
     challenge_id = str(uuid.uuid4())
-    dev_otp = issue_otp(challenge_id, str(req.email), uname, "user")
+    dev_otp = await asyncio.to_thread(issue_otp, challenge_id, str(req.email), uname, "user")
     return {
         "status": "otp_required",
         "challenge_id": challenge_id,
         "masked_email": str(req.email),
-        "dev_otp_preview": dev_otp,  # empty when SMTP is configured
+        "dev_otp_preview": dev_otp,
     }
 
 @app.post("/auth/login")
-def login_user(req: LoginRequest):
+async def login_user(req: LoginRequest):
     ident = req.identifier.strip()
     matched_user = None
     for u in USERS_DB.values():
@@ -170,7 +177,6 @@ def login_user(req: LoginRequest):
             matched_user = u
             break
 
-    # Constant-style rejection without revealing admin/owner existence
     if not matched_user or not verify_password(req.password, matched_user["password_hash"]):
         record_audit("LOGIN_FAILED", ident, "Invalid credentials")
         raise HTTPException(status_code=401, detail="Invalid credentials")
@@ -179,9 +185,9 @@ def login_user(req: LoginRequest):
         record_audit("LOGIN_BLOCKED", matched_user["username"], "Account suspended")
         raise HTTPException(status_code=403, detail="Account suspended")
 
-    # Mandatory 6-digit Gmail OTP for every login (including owner RAHIMOO)
     challenge_id = str(uuid.uuid4())
-    dev_otp = issue_otp(
+    dev_otp = await asyncio.to_thread(
+        issue_otp,
         challenge_id,
         matched_user["email"],
         matched_user["username"],
@@ -202,11 +208,13 @@ def verify_login_otp(req: OtpVerifyRequest):
         raise HTTPException(status_code=400, detail="Invalid or expired 6-digit OTP")
 
     uname = verified["username"]
-    user = USERS_DB[uname]
+    user = USERS_DB.get(uname)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
     token = create_access_token({"sub": uname, "role": user["role"], "tier": user["tier"]})
     record_audit("LOGIN_SUCCESS", uname, f"Verified via 6-digit OTP (role={user['role']})")
 
-    # Return normal profile shape; stealth owner capability is unlocked only after verified token
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -220,7 +228,6 @@ def verify_login_otp(req: OtpVerifyRequest):
 
 @app.post("/chat/completions")
 async def chat_completions(req: ChatRequest, user: Dict[str, Any] = Depends(get_current_user)):
-    # Enforce user tier unless owner overrides
     effective_tier = req.tier if user.get("role") == "owner" else user.get("tier", "lite")
     result = await generate_self_hosted_reply(
         prompt=req.prompt,
