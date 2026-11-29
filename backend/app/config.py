@@ -2,7 +2,7 @@ from pydantic import BaseModel
 
 class Settings(BaseModel):
     APP_NAME: str = "RAHIM AI Core"
-    JWT_SECRET: str = "CHANGE_THIS_TO_A_LONG_RANDOM_SECRET_KEY_2026"
+    JWT_SECRET: str = "rah77imopc"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
