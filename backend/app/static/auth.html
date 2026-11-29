@@ -189,8 +189,7 @@
           return;
         }
         currentChallenge = data.challenge_id || "";
-        const previewNote = data.dev_otp_preview ? ` — رمز التحقق: ${data.dev_otp_preview}` : "";
-        showAuthMsg(true, `تم إنشاء الحساب وإرسال رمز من 6 أرقام إلى ${email}${previewNote}`);
+        showAuthMsg(true, `تم إنشاء الحساب. إذا لم يصلك الرمز على ${email}، فتأكد من ضبط إعدادات SMTP في الخادم.`);
       } catch (err) {
         showAuthMsg(false, `تعذر الاتصال بالخادم: ${err.message}`);
       }
@@ -217,8 +216,7 @@
           return;
         }
         currentChallenge = data.challenge_id || "";
-        const previewNote = data.dev_otp_preview ? ` — رمز التحقق: ${data.dev_otp_preview}` : "";
-        showAuthMsg(true, `تم إرسال رمز التحقق المكوّن من 6 أرقام إلى بريد Gmail${previewNote}`);
+        showAuthMsg(true, `تم طلب رمز التحقق. إذا لم يصلك على Gmail، فتأكد من ضبط إعدادات SMTP في الخادم.`);
       } catch (err) {
         showAuthMsg(false, `تعذر الاتصال بالخادم: ${err.message}`);
       }
