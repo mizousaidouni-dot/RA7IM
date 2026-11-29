@@ -1,90 +1,120 @@
-import random
+import os
 import smtplib
-import time
+import ssl
 from email.message import EmailMessage
+import secrets
+import time
 from typing import Dict, Any
-import bcrypt
-from jose import jwt, JWTError
-from .config import settings
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import json
+import base64
 
-# In-memory store for demo/single-node; swap with Redis in multi-worker production
 OTP_STORE: Dict[str, Dict[str, Any]] = {}
 AUDIT_LOGS: list[Dict[str, Any]] = []
 
 def record_audit(event: str, actor: str, detail: str) -> None:
     AUDIT_LOGS.append({
-        "timestamp": int(time.time()),
+        "ts": int(time.time()),
         "event": event,
         "actor": actor,
         "detail": detail,
     })
-    if len(AUDIT_LOGS) > 500:
-        AUDIT_LOGS.pop(0)
-
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    secret = plain_password.encode("utf-8")[:72]
-    return bcrypt.checkpw(secret, hashed_password.encode("utf-8"))
 
 def get_password_hash(password: str) -> str:
-    secret = password.encode("utf-8")[:72]
-    hashed = bcrypt.hashpw(secret, bcrypt.gensalt())
-    return hashed.decode("utf-8")
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+    return f"{salt}${digest}"
 
-def create_access_token(data: dict) -> str:
-    to_encode = data.copy()
-    to_encode["exp"] = int(time.time()) + (settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60)
-    return jwt.encode(to_encode, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
-
-def decode_access_token(token: str) -> dict | None:
+def verify_password(plain_password: str, password_hash: str) -> bool:
     try:
-        return jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+        salt, digest = password_hash.split("$", 1)
+        check = hashlib.pbkdf2_hmac("sha256", plain_password.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+        return hmac.compare_digest(check, digest)
+    except Exception:
+        return False
+
+def _jwt_secret() -> str:
+    return os.getenv("JWT_SECRET", os.getenv("SECRET_KEY", "rahim-secret-key-change-in-prod")).strip()
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("utf-8")
+
+def _b64url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding)
+
+def create_access_token(payload: Dict[str, Any], expires_hours: int = 24) -> str:
+    header = _b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode("utf-8"))
+    exp = int((datetime.now(timezone.utc) + timedelta(hours=expires_hours)).timestamp())
+    body_dict = {**payload, "exp": exp}
+    body = _b64url(json.dumps(body_dict).encode("utf-8"))
+    signing_input = f"{header}.{body}".encode("utf-8")
+    sig = _b64url(hmac.new(_jwt_secret().encode("utf-8"), signing_input, hashlib.sha256).digest())
+    return f"{header}.{body}.{sig}"
+
+def decode_access_token(token: str) -> Dict[str, Any] | None:
+    try:
+        parts = token.split(".")
+        if len(parts) != 3:
+            return None
+        header, body, sig = parts
+        signing_input = f"{header}.{body}".encode("utf-8")
+        expected = _b64url(hmac.new(_jwt_secret().encode("utf-8"), signing_input, hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expected):
+            return None
+        payload = json.loads(_b64url_decode(body).decode("utf-8"))
+        if int(payload.get("exp", 0)) < int(time.time()):
+            return None
+        return payload
+    except Exception:
         return None
 
+def _send_gmail_otp(to_email: str, code: str) -> bool:
+    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587").strip())
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
+    smtp_from = os.getenv("SMTP_FROM", smtp_user).strip()
+
+    if not smtp_user or not smtp_password:
+        return False
+
+    msg = EmailMessage()
+    msg["Subject"] = "رمز التحقق الخاص بك - RAHIM AI"
+    msg["From"] = smtp_from
+    msg["To"] = to_email
+    msg.set_content(f"رمز التحقق المكوّن من 6 أرقام هو: {code}\nصالح لمدة 5 دقائق.")
+
+    context = ssl.create_default_context()
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+        server.starttls(context=context)
+        server.login(smtp_user, smtp_password)
+        server.send_message(msg)
+    return True
+
 def issue_otp(challenge_id: str, email: str, username: str, role: str) -> str:
-    code = f"{random.randint(100000, 999999)}"
+    code = f"{secrets.randbelow(1000000):06d}"
     OTP_STORE[challenge_id] = {
         "code": code,
         "email": email,
         "username": username,
         "role": role,
-        "expires_at": int(time.time()) + 300,  # 5 minutes
-        "attempts": 0,
+        "expires_at": time.time() + 300,
     }
-    sent = send_gmail_otp(email, code, username)
-    record_audit("OTP_ISSUED", username, f"Sent to {email} (smtp_sent={sent})")
-    return code if not sent else ""
-
-def send_gmail_otp(to_email: str, code: str, username: str) -> bool:
-    if not settings.SMTP_USER or not settings.SMTP_APP_PASSWORD or not to_email:
-        return False
-    msg = EmailMessage()
-    msg["Subject"] = f"RAHIM AI Verification Code: {code}"
-    msg["From"] = settings.SMTP_USER
-    msg["To"] = to_email
-    msg.set_content(
-        f"Hello {username},\n\n"
-        f"Your 6-digit verification code for RAHIM AI is: {code}\n"
-        f"This code expires in 5 minutes. Do not share it with anyone."
-    )
+    sent = False
     try:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
-            server.starttls()
-            server.login(settings.SMTP_USER, settings.SMTP_APP_PASSWORD)
-            server.send_message(msg)
-        return True
-    except Exception:
-        return False
+        sent = _send_gmail_otp(email, code)
+    except Exception as exc:
+        record_audit("OTP_SMTP_ERROR", username, str(exc))
+    return "" if sent else code
 
-def verify_otp(challenge_id: str, code: str) -> dict | None:
+def verify_otp(challenge_id: str, code: str) -> Dict[str, Any] | None:
     entry = OTP_STORE.get(challenge_id)
     if not entry:
         return None
-    if int(time.time()) > entry["expires_at"]:
-        OTP_STORE.pop(challenge_id, None)
-        return None
-    entry["attempts"] += 1
-    if entry["attempts"] > 5:
+    if time.time() > entry["expires_at"]:
         OTP_STORE.pop(challenge_id, None)
         return None
     if entry["code"] != code.strip():
