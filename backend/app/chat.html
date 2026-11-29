@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAHIM AI — محادثة الذكاء الاصطناعي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wallpaper"></div>
+  <div class="aurora aurora-a"></div>
+  <div class="aurora aurora-b"></div>
+
+  <div class="stage">
+    <header class="top-bar glass glass-hover">
+      <div class="brand-group">
+        <div class="app-icon">R</div>
+        <div class="brand-meta">
+          <h1>محادثة RAHIM AI <span class="ios-badge">CHAT</span></h1>
+          <p>واجهة محادثة مستقلة متصلة بمسار /chat</p>
+        </div>
+      </div>
+
+      <nav class="nav-links">
+        <a href="index.html" class="nav-pill">الرئيسية</a>
+        <a href="chat.html" class="nav-pill active">محادثة AI</a>
+        <a href="auth.html" class="nav-pill">دخول OTP</a>
+        <a href="system.html" class="nav-pill">النظام</a>
+      </nav>
+
+      <div style="display:flex; align-items:center; gap:8px;">
+        <div class="island-pill">
+          <span class="pulse-ring"></span>
+          <span id="headerStatus">جاهز</span>
+        </div>
+        <div class="island-pill">
+          <span id="headerUser" class="mono">GUEST</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="card glass glass-hover">
+      <div class="card-head">
+        <div class="segmented" style="margin-bottom:0; min-width:260px;">
+          <button type="button" class="seg-btn active" data-tier="lite" data-model="qwen2.5:7b" onclick="setTier(this)">Lite</button>
+          <button type="button" class="seg-btn" data-tier="pro" data-model="qwen2.5:32b" onclick="setTier(this)">Pro</button>
+          <button type="button" class="seg-btn" data-tier="ultra" data-model="deepseek-r1:32b" onclick="setTier(this)">Ultra</button>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span id="activeModelTag" class="mono" style="font-size:0.8rem; color:#70b8ff;">qwen2.5:7b</span>
+          <button type="button" class="ios-btn btn-ios-glass btn-sm" onclick="clearChat()">مسح</button>
+        </div>
+      </div>
+
+      <div id="chatBox" class="messages-box">
+        <div class="bubble bubble-sys">ابدأ المحادثة مع RAHIM AI الآن</div>
+      </div>
+
+      <div style="display:flex; gap:10px; align-items:flex-end;">
+        <textarea id="chatInput" rows="2" class="ios-textarea" placeholder="اكتب سؤالك أو أمرك هنا..."></textarea>
+        <button type="button" class="ios-btn btn-ios-blue" onclick="sendMessage()">إرسال</button>
+      </div>
+    </section>
+  </div>
+
+  <nav class="dock-wrap">
+    <a href="index.html" class="dock-link">الرئيسية</a>
+    <a href="chat.html" class="dock-link active">المحادثة</a>
+    <a href="auth.html" class="dock-link">OTP</a>
+    <a href="system.html" class="dock-link">النظام</a>
+  </nav>
+
+  <script src="app.js"></script>
+  <script>
+    let selectedTier = RAHIM_STATE.getModelConfig().tier;
+    let selectedModel = RAHIM_STATE.getModelConfig().model;
+
+    window.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll(".seg-btn").forEach(btn => {
+        const match = btn.dataset.tier === selectedTier;
+        btn.classList.toggle("active", match);
+        if (match) selectedModel = btn.dataset.model;
+      });
+      document.getElementById("activeModelTag").textContent = selectedModel;
+    });
+
+    function setTier(btn) {
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedTier = btn.dataset.tier;
+      selectedModel = btn.dataset.model;
+      RAHIM_STATE.setModelConfig(selectedTier, selectedModel);
+      document.getElementById("activeModelTag").textContent = selectedModel;
+    }
+
+    function appendBubble(role, author, text) {
+      const box = document.getElementById("chatBox");
+      const el = document.createElement("div");
+      el.className = `bubble bubble-${role}`;
+      if (role === "sys") {
+        el.textContent = text;
+      } else {
+        const now = new Date().toLocaleTimeString("ar-DZ", { hour12: false });
+        el.innerHTML = `<div class="bubble-meta"><strong>${escapeHtml(author)}</strong><span class="mono">${now}</span></div><div>${escapeHtml(text)}</div>`;
+      }
+      box.appendChild(el);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function clearChat() {
+      document.getElementById("chatBox").innerHTML = `<div class="bubble bubble-sys">تم مسح المحادثة</div>`;
+    }
+
+    async function sendMessage() {
+      const input = document.getElementById("chatInput");
+      const prompt = input.value.trim();
+      if (!prompt) return;
+      input.value = "";
+
+      appendBubble("user", RAHIM_STATE.getUser(), prompt);
+
+      const headers = { "Content-Type": "application/json" };
+      const token = RAHIM_STATE.getToken();
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      try {
+        const res = await fetch(`${RAHIM_STATE.getBaseUrl()}/chat`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            message: prompt,
+            prompt,
+            tier: selectedTier,
+            model: selectedModel
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          appendBubble("ai", selectedModel, data?.detail || `HTTP ${res.status}`);
+          return;
+        }
+        const reply = data?.reply || data?.response || data?.answer || (typeof data === "string" ? data : JSON.stringify(data, null, 2));
+        appendBubble("ai", selectedModel, reply);
+      } catch (err) {
+        appendBubble("ai", "تنبيه", `تعذر الاتصال بالخادم: ${err.message}`);
+      }
+    }
+  </script>
+</body>
+</html>

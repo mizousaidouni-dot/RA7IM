@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAHIM AI — الرئيسية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wallpaper"></div>
+  <div class="aurora aurora-a"></div>
+  <div class="aurora aurora-b"></div>
+
+  <div class="stage">
+    <header class="top-bar glass glass-hover">
+      <div class="brand-group">
+        <div class="app-icon">R</div>
+        <div class="brand-meta">
+          <h1>RAHIM AI <span class="ios-badge">MULTI-PAGE iOS</span></h1>
+          <p>منصة متكاملة مفصولة الملفات للتطبيقات والمواقع والذكاء الاصطناعي</p>
+        </div>
+      </div>
+
+      <nav class="nav-links">
+        <a href="index.html" class="nav-pill active">الرئيسية</a>
+        <a href="chat.html" class="nav-pill">محادثة AI</a>
+        <a href="auth.html" class="nav-pill">دخول OTP</a>
+        <a href="system.html" class="nav-pill">النظام</a>
+      </nav>
+
+      <div style="display:flex; align-items:center; gap:8px;">
+        <div class="island-pill">
+          <span class="pulse-ring"></span>
+          <span id="headerStatus">جاهز</span>
+        </div>
+        <div class="island-pill">
+          <span id="headerUser" class="mono">GUEST</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="card glass glass-hover">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">مرحباً بك في فضاء RAHIM AI</h2>
+          <p style="font-size:0.86rem; color:var(--ink-secondary); margin-top:4px;">كل صفحة مستقلة في ملفها الخاص لسهولة الصيانة والتطوير بدون تداخل.</p>
+        </div>
+        <a href="chat.html" class="ios-btn btn-ios-blue">بدء محادثة AI</a>
+      </div>
+
+      <div class="grid-3">
+        <div class="metric-box">
+          <div class="m-lbl">صفحة المحادثة</div>
+          <div class="m-val" style="font-family:'Cairo',sans-serif;">chat.html</div>
+          <p style="font-size:0.8rem; color:var(--ink-secondary); margin:8px 0 12px;">إرسال الأوامر والأسئلة للذكاء الاصطناعي وتبديل الطبقات.</p>
+          <a href="chat.html" class="ios-btn btn-ios-glass btn-sm">فتح المحادثة</a>
+        </div>
+
+        <div class="metric-box">
+          <div class="m-lbl">التحقق الثنائي</div>
+          <div class="m-val" style="font-family:'Cairo',sans-serif;">auth.html</div>
+          <p style="font-size:0.8rem; color:var(--ink-secondary); margin:8px 0 12px;">تسجيل الدخول وطلب وتأكيد رمز 6 أرقام عبر Gmail OTP.</p>
+          <a href="auth.html" class="ios-btn btn-ios-glass btn-sm">فتح الدخول</a>
+        </div>
+
+        <div class="metric-box">
+          <div class="m-lbl">مراقبة الخادم</div>
+          <div class="m-val" style="font-family:'Cairo',sans-serif;">system.html</div>
+          <p style="font-size:0.8rem; color:var(--ink-secondary); margin:8px 0 12px;">فحص مسار /health وزمن الاستجابة وبيانات JSON الخام.</p>
+          <a href="system.html" class="ios-btn btn-ios-glass btn-sm">فتح النظام</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="dock-wrap">
+    <a href="index.html" class="dock-link active">الرئيسية</a>
+    <a href="chat.html" class="dock-link">المحادثة</a>
+    <a href="auth.html" class="dock-link">OTP</a>
+    <a href="system.html" class="dock-link">النظام</a>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
