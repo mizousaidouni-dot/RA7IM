@@ -9,12 +9,12 @@ class Settings(BaseSettings):
     # Owner credentials (RAHIMOO / rahimcsc456) with mandatory 6-digit Gmail OTP
     OWNER_USERNAME: str = "RAHIMOO"
     OWNER_PASSWORD: str = "rahimcsc456"
-    OWNER_GMAIL: str = "your_owner_gmail@gmail.com"
+    OWNER_GMAIL: str = "rahimcsc9671@gmail.com"
 
     # SMTP settings for real Gmail OTP delivery
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
-    SMTP_USER: str = ""
+    SMTP_USER: str = "rahimcsc9671@gmail.com"  # بريد Gmail المرسل لرمز التحقق
     SMTP_APP_PASSWORD: str = ""
 
     # Self-hosted Search & Inference endpoints (no external proprietary AI APIs)
