@@ -11,6 +11,14 @@ import hmac
 import json
 import base64
 
+try:
+    from .config import settings
+except Exception:
+    try:
+        from config import settings
+    except Exception:
+        settings = None
+
 OTP_STORE: Dict[str, Dict[str, Any]] = {}
 AUDIT_LOGS: list[Dict[str, Any]] = []
 
@@ -36,7 +44,12 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 def _jwt_secret() -> str:
-    return os.getenv("JWT_SECRET", os.getenv("SECRET_KEY", "rahim-secret-key-change-in-prod")).strip()
+    env_secret = os.getenv("JWT_SECRET", os.getenv("SECRET_KEY", "")).strip()
+    if env_secret:
+        return env_secret
+    if settings is not None and getattr(settings, "JWT_SECRET", ""):
+        return str(settings.JWT_SECRET).strip()
+    return "rahim-secret-key-change-in-prod"
 
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("utf-8")
@@ -72,14 +85,40 @@ def decode_access_token(token: str) -> Dict[str, Any] | None:
         return None
 
 def _send_gmail_otp(to_email: str, code: str) -> bool:
-    smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
-    smtp_port = int(os.getenv("SMTP_PORT", "587").strip())
-    smtp_user = os.getenv("SMTP_USER", "").strip()
-    smtp_password = os.getenv("SMTP_PASSWORD", "").strip()
-    smtp_from = os.getenv("SMTP_FROM", smtp_user).strip()
+    smtp_host = (
+        os.getenv("SMTP_HOST")
+        or (getattr(settings, "SMTP_HOST", "") if settings is not None else "")
+        or "smtp.gmail.com"
+    ).strip()
+
+    raw_port = (
+        os.getenv("SMTP_PORT")
+        or (str(getattr(settings, "SMTP_PORT", "")) if settings is not None else "")
+        or "587"
+    ).strip()
+    smtp_port = int(raw_port)
+
+    smtp_user = (
+        os.getenv("SMTP_USER")
+        or (getattr(settings, "SMTP_USER", "") if settings is not None else "")
+        or ""
+    ).strip()
+
+    smtp_password = (
+        os.getenv("SMTP_PASSWORD")
+        or os.getenv("SMTP_APP_PASSWORD")
+        or (getattr(settings, "SMTP_APP_PASSWORD", "") if settings is not None else "")
+        or (getattr(settings, "SMTP_PASSWORD", "") if settings is not None else "")
+        or ""
+    ).strip()
+
+    smtp_from = (
+        os.getenv("SMTP_FROM")
+        or smtp_user
+    ).strip()
 
     if not smtp_user or not smtp_password:
-        return False
+        raise ValueError("Missing SMTP_USER or SMTP_APP_PASSWORD")
 
     msg = EmailMessage()
     msg["Subject"] = "رمز التحقق الخاص بك - RAHIM AI"
@@ -88,10 +127,15 @@ def _send_gmail_otp(to_email: str, code: str) -> bool:
     msg.set_content(f"رمز التحقق المكوّن من 6 أرقام هو: {code}\nصالح لمدة 5 دقائق.")
 
     context = ssl.create_default_context()
-    with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
-        server.starttls(context=context)
-        server.login(smtp_user, smtp_password)
-        server.send_message(msg)
+    if smtp_port == 465:
+        with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15, context=context) as server:
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=15) as server:
+            server.starttls(context=context)
+            server.login(smtp_user, smtp_password)
+            server.send_message(msg)
     return True
 
 def issue_otp(challenge_id: str, email: str, username: str, role: str) -> str:
