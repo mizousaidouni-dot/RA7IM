@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAHIM AI — حالة النظام</title>
+  <title>حالة الاتصال — RAHIM AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -15,73 +15,69 @@
   <div class="aurora aurora-b"></div>
 
   <div class="stage">
-    <header class="top-bar glass glass-hover">
+    <header class="top-bar glass">
       <div class="brand-group">
         <div class="app-icon">R</div>
-        <div class="brand-meta">
-          <h1>حالة النظام <span class="ios-badge">SYSTEM</span></h1>
-          <p>صفحة مستقلة لفحص الخادم والاستجابات</p>
+        <div>
+          <h1 class="brand-title">حالة الاتصال</h1>
+          <p class="brand-sub">مؤشرات جاهزية الخادم</p>
         </div>
       </div>
 
-      <nav class="nav-links">
-        <a href="index.html" class="nav-pill">الرئيسية</a>
-        <a href="chat.html" class="nav-pill">محادثة AI</a>
-        <a href="auth.html" class="nav-pill">دخول OTP</a>
-        <a href="system.html" class="nav-pill active">النظام</a>
-      </nav>
-
-      <div style="display:flex; align-items:center; gap:8px;">
-        <div class="island-pill">
-          <span class="pulse-ring"></span>
-          <span id="headerStatus">جاهز</span>
+      <div class="status-pills">
+        <div class="pill">
+          <span class="live-dot"></span>
+          <span id="topStatus">جاهز</span>
         </div>
-        <div class="island-pill">
-          <span id="headerUser" class="mono">GUEST</span>
+        <div class="pill">
+          <span id="topUser" class="mono">غير مسجل</span>
         </div>
+        <button id="logoutBtn" type="button" class="ios-btn btn-red btn-sm" style="display:none;" onclick="RAHIM_APP.logout()">
+          خروج
+        </button>
       </div>
     </header>
 
-    <section class="card glass glass-hover">
-      <div class="card-head">
-        <h2 class="card-title">مؤشرات الخادم</h2>
-        <button type="button" class="ios-btn btn-ios-blue btn-sm" onclick="refreshSystem()">تحديث الفحص</button>
+    <section class="card glass">
+      <div class="card-header">
+        <h2 class="card-title">مؤشرات الاتصال</h2>
+        <button type="button" class="ios-btn btn-blue btn-sm" onclick="reloadStats()">تحديث</button>
       </div>
 
       <div class="grid-3" style="margin-bottom:16px;">
-        <div class="metric-box">
-          <div class="m-lbl">زمن الاستجابة</div>
-          <div id="sysPing" class="m-val">-- ms</div>
+        <div class="stat-card">
+          <div class="stat-label">زمن الاستجابة</div>
+          <div id="pingVal" class="stat-val">-- ms</div>
         </div>
-        <div class="metric-box">
-          <div class="m-lbl">الجلسة الحالية</div>
-          <div id="sysSession" class="m-val">GUEST</div>
+        <div class="stat-card">
+          <div class="stat-label">الحساب</div>
+          <div id="userVal" class="stat-val">غير مسجل</div>
         </div>
-        <div class="metric-box">
-          <div class="m-lbl">النموذج النشط</div>
-          <div id="sysModel" class="m-val">qwen2.5:7b</div>
+        <div class="stat-card">
+          <div class="stat-label">المستوى</div>
+          <div id="tierVal" class="stat-val">pro</div>
         </div>
       </div>
 
-      <pre id="sysJson" class="mono" style="background:rgba(5,7,15,0.65); border:1px solid rgba(255,255,255,0.1); border-radius:18px; padding:14px; font-size:0.78rem; color:#8ce0ff; overflow:auto; max-height:260px;">{ "status": "loading" }</pre>
+      <pre id="rawBody" class="mono" style="background:rgba(5,7,15,0.65); border:1px solid rgba(255,255,255,0.1); border-radius:18px; padding:14px; font-size:0.78rem; color:#8ce0ff; overflow:auto; max-height:240px;">{}</pre>
     </section>
   </div>
 
-  <nav class="dock-wrap">
-    <a href="index.html" class="dock-link">الرئيسية</a>
-    <a href="chat.html" class="dock-link">المحادثة</a>
-    <a href="auth.html" class="dock-link">OTP</a>
-    <a href="system.html" class="dock-link active">النظام</a>
+  <nav class="dock">
+    <a href="index.html" class="dock-item">الرئيسية</a>
+    <a href="chat.html" class="dock-item">المحادثة</a>
+    <a href="auth.html" class="dock-item">الحساب</a>
+    <a href="system.html" class="dock-item active">الحالة</a>
   </nav>
 
   <script src="app.js"></script>
   <script>
-    function refreshSystem() {
-      document.getElementById("sysSession").textContent = RAHIM_STATE.getUser();
-      document.getElementById("sysModel").textContent = RAHIM_STATE.getModelConfig().model;
-      pingBackendStatus("headerStatus", "sysPing", "sysJson");
+    function reloadStats() {
+      document.getElementById("userVal").textContent = RAHIM_APP.isSignedIn() ? RAHIM_APP.user() : "غير مسجل";
+      document.getElementById("tierVal").textContent = RAHIM_APP.tier();
+      syncServerHealth("topStatus", "pingVal", "rawBody");
     }
-    window.addEventListener("DOMContentLoaded", refreshSystem);
+    window.addEventListener("DOMContentLoaded", reloadStats);
   </script>
 </body>
 </html>

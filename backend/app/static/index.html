@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAHIM AI — الرئيسية</title>
+  <title>RAHIM AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -15,74 +15,90 @@
   <div class="aurora aurora-b"></div>
 
   <div class="stage">
-    <header class="top-bar glass glass-hover">
+    <header class="top-bar glass">
       <div class="brand-group">
         <div class="app-icon">R</div>
-        <div class="brand-meta">
-          <h1>RAHIM AI <span class="ios-badge">MULTI-PAGE iOS</span></h1>
-          <p>منصة متكاملة مفصولة الملفات للتطبيقات والمواقع والذكاء الاصطناعي</p>
+        <div>
+          <h1 class="brand-title">RAHIM AI</h1>
+          <p class="brand-sub">أنشئ حساباً أو سجّل دخولك للتحدث مع الذكاء الاصطناعي</p>
         </div>
       </div>
 
-      <nav class="nav-links">
-        <a href="index.html" class="nav-pill active">الرئيسية</a>
-        <a href="chat.html" class="nav-pill">محادثة AI</a>
-        <a href="auth.html" class="nav-pill">دخول OTP</a>
-        <a href="system.html" class="nav-pill">النظام</a>
-      </nav>
-
-      <div style="display:flex; align-items:center; gap:8px;">
-        <div class="island-pill">
-          <span class="pulse-ring"></span>
-          <span id="headerStatus">جاهز</span>
+      <div class="status-pills">
+        <div class="pill">
+          <span class="live-dot"></span>
+          <span id="topStatus">جاهز</span>
         </div>
-        <div class="island-pill">
-          <span id="headerUser" class="mono">GUEST</span>
+        <div class="pill">
+          <span id="topUser" class="mono">غير مسجل</span>
         </div>
+        <button id="logoutBtn" type="button" class="ios-btn btn-red btn-sm" style="display:none;" onclick="RAHIM_APP.logout()">
+          خروج
+        </button>
       </div>
     </header>
 
-    <section class="card glass glass-hover">
-      <div class="card-head">
+    <section class="card glass">
+      <div class="card-header">
         <div>
-          <h2 class="card-title">مرحباً بك في فضاء RAHIM AI</h2>
-          <p style="font-size:0.86rem; color:var(--ink-secondary); margin-top:4px;">كل صفحة مستقلة في ملفها الخاص لسهولة الصيانة والتطوير بدون تداخل.</p>
+          <h2 id="welcomeTitle" class="card-title">ابدأ بإنشاء حساب أو تسجيل الدخول</h2>
+          <p id="welcomeSub" class="brand-sub" style="margin-top:4px;">يجب أن يكون لديك حساب مفعّل برمز Gmail للتحدث مع الذكاء الاصطناعي.</p>
         </div>
-        <a href="chat.html" class="ios-btn btn-ios-blue">بدء محادثة AI</a>
+        <div id="guestActions" style="display:flex; flex-wrap:wrap; gap:8px;">
+          <a href="auth.html?mode=register" class="ios-btn btn-green">إنشاء حساب</a>
+          <a href="auth.html?mode=login" class="ios-btn btn-blue">تسجيل الدخول</a>
+        </div>
+        <div id="memberActions" style="display:none; flex-wrap:wrap; gap:8px;">
+          <a href="chat.html" class="ios-btn btn-blue">فتح المحادثة</a>
+          <button type="button" class="ios-btn btn-red" onclick="RAHIM_APP.logout()">تسجيل الخروج</button>
+        </div>
       </div>
 
       <div class="grid-3">
-        <div class="metric-box">
-          <div class="m-lbl">صفحة المحادثة</div>
-          <div class="m-val" style="font-family:'Cairo',sans-serif;">chat.html</div>
-          <p style="font-size:0.8rem; color:var(--ink-secondary); margin:8px 0 12px;">إرسال الأوامر والأسئلة للذكاء الاصطناعي وتبديل الطبقات.</p>
-          <a href="chat.html" class="ios-btn btn-ios-glass btn-sm">فتح المحادثة</a>
+        <div class="feature-tile glass-hover">
+          <div>
+            <h3 class="feature-name">إنشاء حساب جديد</h3>
+            <p class="feature-desc">افتح حساباً جديداً ببريد Gmail وأكّد الرمز المكوّن من 6 أرقام.</p>
+          </div>
+          <a href="auth.html?mode=register" class="ios-btn btn-green btn-sm">إنشاء حساب</a>
         </div>
 
-        <div class="metric-box">
-          <div class="m-lbl">التحقق الثنائي</div>
-          <div class="m-val" style="font-family:'Cairo',sans-serif;">auth.html</div>
-          <p style="font-size:0.8rem; color:var(--ink-secondary); margin:8px 0 12px;">تسجيل الدخول وطلب وتأكيد رمز 6 أرقام عبر Gmail OTP.</p>
-          <a href="auth.html" class="ios-btn btn-ios-glass btn-sm">فتح الدخول</a>
+        <div class="feature-tile glass-hover">
+          <div>
+            <h3 class="feature-name">تسجيل الدخول</h3>
+            <p class="feature-desc">إذا كان لديك حساب سابق، سجّل دخولك مباشرة برمز التحقق.</p>
+          </div>
+          <a href="auth.html?mode=login" class="ios-btn btn-blue btn-sm">تسجيل الدخول</a>
         </div>
 
-        <div class="metric-box">
-          <div class="m-lbl">مراقبة الخادم</div>
-          <div class="m-val" style="font-family:'Cairo',sans-serif;">system.html</div>
-          <p style="font-size:0.8rem; color:var(--ink-secondary); margin:8px 0 12px;">فحص مسار /health وزمن الاستجابة وبيانات JSON الخام.</p>
-          <a href="system.html" class="ios-btn btn-ios-glass btn-sm">فتح النظام</a>
+        <div class="feature-tile glass-hover">
+          <div>
+            <h3 class="feature-name">محادثة الذكاء الاصطناعي</h3>
+            <p class="feature-desc">متاحة بعد تسجيل الدخول بحسابك المفعّل.</p>
+          </div>
+          <a href="chat.html" class="ios-btn btn-purple btn-sm">الذهاب للمحادثة</a>
         </div>
       </div>
     </section>
   </div>
 
-  <nav class="dock-wrap">
-    <a href="index.html" class="dock-link active">الرئيسية</a>
-    <a href="chat.html" class="dock-link">المحادثة</a>
-    <a href="auth.html" class="dock-link">OTP</a>
-    <a href="system.html" class="dock-link">النظام</a>
+  <nav class="dock">
+    <a href="index.html" class="dock-item active">الرئيسية</a>
+    <a href="chat.html" class="dock-item">المحادثة</a>
+    <a href="auth.html" class="dock-item">الحساب</a>
+    <a href="system.html" class="dock-item">الحالة</a>
   </nav>
 
   <script src="app.js"></script>
+  <script>
+    window.addEventListener("DOMContentLoaded", () => {
+      if (RAHIM_APP.isSignedIn()) {
+        document.getElementById("welcomeTitle").textContent = `أهلاً بك، ${RAHIM_APP.user()}`;
+        document.getElementById("welcomeSub").textContent = "حسابك جاهز — يمكنك الآن التحدث مع الذكاء الاصطناعي أو الخروج من الحساب.";
+        document.getElementById("guestActions").style.display = "none";
+        document.getElementById("memberActions").style.display = "flex";
+      }
+    });
+  </script>
 </body>
 </html>
