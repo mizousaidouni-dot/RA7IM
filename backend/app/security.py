@@ -3,11 +3,9 @@ import smtplib
 import time
 from email.message import EmailMessage
 from typing import Dict, Any
+import bcrypt
 from jose import jwt, JWTError
-from passlib.context import CryptContext
 from .config import settings
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # In-memory store for demo/single-node; swap with Redis in multi-worker production
 OTP_STORE: Dict[str, Dict[str, Any]] = {}
@@ -24,10 +22,13 @@ def record_audit(event: str, actor: str, detail: str) -> None:
         AUDIT_LOGS.pop(0)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    secret = plain_password.encode("utf-8")[:72]
+    return bcrypt.checkpw(secret, hashed_password.encode("utf-8"))
 
 def get_password_hash(password: str) -> str:
-    return pwd_context.hash(password)
+    secret = password.encode("utf-8")[:72]
+    hashed = bcrypt.hashpw(secret, bcrypt.gensalt())
+    return hashed.decode("utf-8")
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
