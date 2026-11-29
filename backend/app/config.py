@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
     SMTP_USER: str = "rahimcsc9671@gmail.com"  # بريد Gmail المرسل لرمز التحقق
-    SMTP_APP_PASSWORD: str = ""
+    SMTP_APP_PASSWORD: str = "yvpk mdjn jgra stsp"
 
     # Self-hosted Search & Inference endpoints (no external proprietary AI APIs)
     SEARXNG_URL: str = "http://searxng:8080/search"
