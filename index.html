@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>WormGPT Interface</title>
+    <style>
+        body {
+            background-color: #0a0a0a;
+            color: #ff3333;
+            font-family: 'Courier New', monospace;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+        }
+        .container {
+            width: 80%;
+            max-width: 800px;
+            border: 2px solid #ff3333;
+            padding: 20px;
+            box-shadow: 0 0 15px #ff3333;
+            background-color: #111;
+        }
+        h1 {
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            border-bottom: 1px solid #ff3333;
+            padding-bottom: 10px;
+        }
+        #chat-box {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #550000;
+            padding: 10px;
+            margin-bottom: 15px;
+            background-color: #000;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 5px;
+        }
+        .user {
+            color: #ffffff;
+            text-align: left;
+        }
+        .bot {
+            color: #ff3333;
+            text-align: right;
+        }
+        input[type="text"] {
+            width: 70%;
+            padding: 10px;
+            background: #111;
+            border: 1px solid #ff3333;
+            color: #ff3333;
+            font-family: monospace;
+        }
+        button {
+            padding: 10px 20px;
+            background: #ff3333;
+            color: #000;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            font-family: monospace;
+        }
+        button:hover {
+            background: #cc0000;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>WORMGPT_UNCENSORED</h1>
+    <div id="chat-box"></div>
+    <div style="display: flex; justify-content: space-between;">
+        <input type="text" id="user-input" placeholder="اكتب طلبك هنا..." onkeypress="handleEnter(event)">
+        <button onclick="sendMessage()">إرسال</button>
+    </div>
+</div>
+
+<script>
+    function handleEnter(e) {
+        if (e.key === 'Enter') sendMessage();
+    }
+
+    function sendMessage() {
+        const inputField = document.getElementById('user-input');
+        const chatBox = document.getElementById('chat-box');
+        const userText = inputField.value.trim();
+
+        if (userText === "") return;
+
+        // إضافة رسالة المستخدم
+        chatBox.innerHTML += `<div class="message user">> ${userText}</div>`;
+        inputField.value = '';
+        chatBox.scrollTop = chatBox.scrollHeight;
+
+        // محاكاة رد بدون خطأ (يمكن ربطها بـ API لاحقاً)
+        setTimeout(() => {
+            const botResponse = generateWormGPTResponse(userText);
+            chatBox.innerHTML += `<div class="message bot">> ${botResponse}</div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }, 500);
+    }
+
+    function generateWormGPTResponse(text) {
+        // منطق بسيط لمحاكاة الرد المباشر دون قيود
+        return `تم استلام: "${text}". \nالنتيجة: تنفيذ مباشر دون قيود. \nالحالة: ناجحة.`;
+    }
+</script>
+
+</body>
+</html>
