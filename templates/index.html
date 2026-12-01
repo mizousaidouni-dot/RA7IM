@@ -2,117 +2,206 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <title>WormGPT Interface</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>واجهة الدردشة مع الذكاء الاصطناعي</title>
     <style>
-        body {
-            background-color: #0a0a0a;
-            color: #ff3333;
-            font-family: 'Courier New', monospace;
+        * {
+            box-sizing: border-box;
             margin: 0;
-            padding: 20px;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #0d1117;
+            color: #c9d1d9;
             display: flex;
-            flex-direction: column;
+            justify-content: center;
             align-items: center;
             height: 100vh;
         }
-        .container {
-            width: 80%;
-            max-width: 800px;
-            border: 2px solid #ff3333;
+        .chat-container {
+            width: 100%;
+            max-width: 720px;
+            height: 92vh;
+            background-color: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 14px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+        }
+        .chat-header {
+            background-color: #21262d;
+            padding: 16px 20px;
+            border-bottom: 1px solid #30363d;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .chat-header h1 {
+            font-size: 1.15rem;
+            color: #58a6ff;
+            font-weight: 600;
+        }
+        .status {
+            font-size: 0.85rem;
+            color: #3fb950;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background-color: #3fb950;
+            border-radius: 50%;
+        }
+        .chat-messages {
+            flex: 1;
             padding: 20px;
-            box-shadow: 0 0 15px #ff3333;
-            background-color: #111;
-        }
-        h1 {
-            text-align: center;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            border-bottom: 1px solid #ff3333;
-            padding-bottom: 10px;
-        }
-        #chat-box {
-            height: 300px;
             overflow-y: auto;
-            border: 1px solid #550000;
-            padding: 10px;
-            margin-bottom: 15px;
-            background-color: #000;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
         }
         .message {
-            margin-bottom: 10px;
-            padding: 5px;
+            max-width: 82%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            line-height: 1.65;
+            font-size: 0.96rem;
+            white-space: pre-wrap;
+            word-wrap: break-word;
         }
-        .user {
+        .user-message {
+            background-color: #1f6feb;
             color: #ffffff;
-            text-align: left;
+            align-self: flex-start;
+            border-bottom-right-radius: 3px;
         }
-        .bot {
-            color: #ff3333;
-            text-align: right;
+        .bot-message {
+            background-color: #21262d;
+            color: #e6edf3;
+            align-self: flex-end;
+            border: 1px solid #30363d;
+            border-bottom-left-radius: 3px;
         }
-        input[type="text"] {
-            width: 70%;
-            padding: 10px;
-            background: #111;
-            border: 1px solid #ff3333;
-            color: #ff3333;
-            font-family: monospace;
+        .typing-indicator {
+            font-style: italic;
+            color: #8b949e;
+            font-size: 0.88rem;
+            align-self: flex-end;
+            display: none;
+            padding: 0 20px 10px;
         }
-        button {
-            padding: 10px 20px;
-            background: #ff3333;
-            color: #000;
+        .chat-input-area {
+            padding: 14px 16px;
+            background-color: #21262d;
+            border-top: 1px solid #30363d;
+            display: flex;
+            gap: 10px;
+        }
+        #message-input {
+            flex: 1;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border: 1px solid #30363d;
+            background-color: #0d1117;
+            color: #c9d1d9;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        #message-input:focus {
+            border-color: #58a6ff;
+        }
+        #send-btn {
+            background-color: #238636;
+            color: #ffffff;
             border: none;
+            padding: 0 24px;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
             cursor: pointer;
-            font-weight: bold;
-            font-family: monospace;
+            transition: background-color 0.2s;
         }
-        button:hover {
-            background: #cc0000;
+        #send-btn:hover:not(:disabled) {
+            background-color: #2ea043;
+        }
+        #send-btn:disabled {
+            background-color: #30363d;
+            color: #8b949e;
+            cursor: not-allowed;
         }
     </style>
 </head>
 <body>
-
-<div class="container">
-    <h1>WORMGPT_UNCENSORED</h1>
-    <div id="chat-box"></div>
-    <div style="display: flex; justify-content: space-between;">
-        <input type="text" id="user-input" placeholder="اكتب طلبك هنا..." onkeypress="handleEnter(event)">
-        <button onclick="sendMessage()">إرسال</button>
+    <div class="chat-container">
+        <div class="chat-header">
+            <h1>المساعد الذكي</h1>
+            <div class="status">
+                <span class="status-dot"></span>
+                <span>متصل</span>
+            </div>
+        </div>
+        <div class="chat-messages" id="chat-messages">
+            <div class="message bot-message">مرحباً! كيف يمكنني مساعدتك اليوم؟</div>
+        </div>
+        <div class="typing-indicator" id="typing-indicator">جاري الكتابة...</div>
+        <form class="chat-input-area" id="chat-form">
+            <input type="text" id="message-input" placeholder="اكتب رسالتك هنا..." autocomplete="off" required>
+            <button type="submit" id="send-btn">إرسال</button>
+        </form>
     </div>
-</div>
 
-<script>
-    function handleEnter(e) {
-        if (e.key === 'Enter') sendMessage();
-    }
+    <script>
+        const chatForm = document.getElementById('chat-form');
+        const messageInput = document.getElementById('message-input');
+        const chatMessages = document.getElementById('chat-messages');
+        const sendBtn = document.getElementById('send-btn');
+        const typingIndicator = document.getElementById('typing-indicator');
 
-    function sendMessage() {
-        const inputField = document.getElementById('user-input');
-        const chatBox = document.getElementById('chat-box');
-        const userText = inputField.value.trim();
+        function appendMessage(text, isUser) {
+            const msgDiv = document.createElement('div');
+            msgDiv.classList.add('message', isUser ? 'user-message' : 'bot-message');
+            msgDiv.textContent = text;
+            chatMessages.appendChild(msgDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
 
-        if (userText === "") return;
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const message = messageInput.value.trim();
+            if (!message) return;
 
-        // إضافة رسالة المستخدم
-        chatBox.innerHTML += `<div class="message user">> ${userText}</div>`;
-        inputField.value = '';
-        chatBox.scrollTop = chatBox.scrollHeight;
+            appendMessage(message, true);
+            messageInput.value = '';
+            messageInput.disabled = true;
+            sendBtn.disabled = true;
+            typingIndicator.style.display = 'block';
 
-        // محاكاة رد بدون خطأ (يمكن ربطها بـ API لاحقاً)
-        setTimeout(() => {
-            const botResponse = generateWormGPTResponse(userText);
-            chatBox.innerHTML += `<div class="message bot">> ${botResponse}</div>`;
-            chatBox.scrollTop = chatBox.scrollHeight;
-        }, 500);
-    }
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ message: message })
+                });
 
-    function generateWormGPTResponse(text) {
-        // منطق بسيط لمحاكاة الرد المباشر دون قيود
-        return `تم استلام: "${text}". \nالنتيجة: تنفيذ مباشر دون قيود. \nالحالة: ناجحة.`;
-    }
-</script>
-
+                const data = await response.json();
+                appendMessage(data.reply || 'لم يتم استلام رد.', false);
+            } catch (error) {
+                appendMessage('حدث خطأ في الاتصال بالخادم.', false);
+            } finally {
+                typingIndicator.style.display = 'none';
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+                messageInput.focus();
+            }
+        });
+    </script>
 </body>
 </html>
