@@ -7,7 +7,7 @@ app = Flask(__name__)
 # إعدادات الـ API (استبدلها ببياناتك الفعلية)
 # يمكنك استخدام أي API يوفر نموذجاً غير مقيد
 API_URL = "https://api.openai.com/v1/chat/completions"  # مثال: OpenAI أو أي بديل
-API_KEY = "YOUR_API_KEY_HERE"  # ضع مفتاح الـ API الخاص بك هنا
+API_KEY = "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"  # ضع مفتاح الـ API الخاص بك هنا
 
 # إعدادات النظام لجعل النموذج "غير مقيد"
 SYSTEM_PROMPT = """
@@ -61,4 +61,4 @@ def chat():
 
 if __name__ == '__main__':
     # تشغيل الخادم
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=8080)
