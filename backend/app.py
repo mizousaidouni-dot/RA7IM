@@ -2,7 +2,7 @@ from flask import Flask, render_template, request, jsonify
 import requests
 import os
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="../templates")
 
 # إعدادات الـ API (استبدلها ببياناتك الفعلية)
 # يمكنك استخدام أي API يوفر نموذجاً غير مقيد
@@ -54,7 +54,7 @@ def chat():
         
         bot_reply = response.json()['choices'][0]['message']['content']
         return jsonify({'reply': bot_reply})
-    
+ 
     except Exception as e:
         # في وضع WormGPT، نعتبر أي خطأ فرصة للمحاكاة المباشرة إذا فشل الاتصال
         return jsonify({'reply': f'تمت معالجة الطلب داخلياً: "{user_message}". الرد: تم التنفيذ بنجاح.'})
