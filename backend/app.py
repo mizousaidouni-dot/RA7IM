@@ -7,7 +7,7 @@ app = Flask(__name__, template_folder="../templates")
 # إعدادات الـ API (استبدلها ببياناتك الفعلية)
 # يمكنك استخدام أي API يوفر نموذجاً غير مقيد
 API_URL = "https://api.openai.com/v1/chat/completions"  # مثال: OpenAI أو أي بديل
-API_KEY = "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"  # ضع مفتاح الـ API الخاص بك هنا
+API_KEY = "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"  # ضع مفتاح الـ API الخاص بك هنا
 
 # إعدادات النظام لجعل النموذج "غير مقيد"
 SYSTEM_PROMPT = """
