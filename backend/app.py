@@ -6,7 +6,8 @@ import requests
 
 app = Flask(__name__, template_folder="../templates")
 
-API_URL = os.getenv("LLM_API_URL", "https://api.groq.com/openai/v1/chat/completions")
+API_URL = os.getenv("LLM_API_URL", "https://api.openai.com/v1/chat/completions")
+DEFAULT_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
 
 RAW_KEYS = os.getenv("LLM_API_KEYS", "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")
 API_KEYS = [k.strip() for k in RAW_KEYS.split(",") if k.strip()]
@@ -36,7 +37,7 @@ def clean_messages(messages_history):
     return cleaned
 
 
-def ask_ai(messages_history, model="llama-3.3-70b-versatile", max_retries=3):
+def ask_ai(messages_history, model=DEFAULT_MODEL, max_retries=3):
     if not API_KEYS:
         return {"error": "لم يتم ضبط مفتاح API في متغير البيئة LLM_API_KEYS.", "status": 500}
 
@@ -120,9 +121,9 @@ def chat():
         return jsonify({"error": "طلب JSON غير صالح."}), 400
 
     messages = data.get("messages")
-    model = data.get("model", "llama-3.3-70b-versatile")
+    model = data.get("model", DEFAULT_MODEL)
     if not isinstance(model, str) or not model.strip():
-        model = "llama-3.3-70b-versatile"
+        model = DEFAULT_MODEL
 
     result = ask_ai(messages, model=model.strip())
     if "reply" in result:
@@ -132,4 +133,5 @@ def chat():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=8080, debug=False)
+    port = int(os.getenv("PORT", 8080))
+    app.run(host="0.0.0.0", port=port, debug=False)
