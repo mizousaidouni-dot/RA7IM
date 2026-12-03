@@ -8,8 +8,7 @@ app = Flask(__name__, template_folder="../templates")
 
 API_URL = os.getenv("LLM_API_URL", "https://api.groq.com/openai/v1/chat/completions")
 
-# ضع المفاتيح مفصولة بفاصلة في متغير البيئة LLM_API_KEYS
-RAW_KEYS = os.getenv("LLM_API_KEYS", "key_9F9zD0dJrzihVXzE")
+RAW_KEYS = os.getenv("LLM_API_KEYS", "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")
 API_KEYS = [k.strip() for k in RAW_KEYS.split(",") if k.strip()]
 
 PROXIES = None
@@ -37,9 +36,9 @@ def clean_messages(messages_history):
     return cleaned
 
 
-def ask_ai(messages_history, model="llama-3.3-70b-versatile", max_retries=4):
+def ask_ai(messages_history, model="llama-3.3-70b-versatile", max_retries=3):
     if not API_KEYS:
-        return {"error": "لم يتم ضبط أي مفتاح API في متغير البيئة LLM_API_KEYS.", "status": 500}
+        return {"error": "لم يتم ضبط مفتاح API في متغير البيئة LLM_API_KEYS.", "status": 500}
 
     cleaned = clean_messages(messages_history)
     if not cleaned:
@@ -82,20 +81,15 @@ def ask_ai(messages_history, model="llama-3.3-70b-versatile", max_retries=4):
                 return {"error": "استجابة API جاءت ببنية غير متوقعة.", "status": 502}
 
             if response.status_code == 401:
-                last_error = "مفتاح API غير صحيح أو منتهي الصلاحية."
-                last_status = 401
-                continue
+                return {"error": "مفتاح API غير صحيح أو غير مطابق لرابط المزود (401).", "status": 401}
 
             if response.status_code == 403:
-                last_error = "تم رفض الطلب أو حظر الوصول من المزود (403)."
-                last_status = 403
-                continue
+                return {"error": "تم رفض الوصول من المزود (403).", "status": 403}
 
             if response.status_code == 429:
                 last_error = "تم تجاوز حد الطلبات المؤقت (429)."
                 last_status = 429
-                sleep_for = min((2 ** attempt) + random.uniform(0.2, 0.8), 8)
-                time.sleep(sleep_for)
+                time.sleep(min((2 ** attempt) + random.uniform(0.2, 0.8), 6))
                 continue
 
             last_error = f"رمز الحالة {response.status_code}: {response.text[:200]}"
