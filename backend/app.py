@@ -4,7 +4,8 @@ import time
 import random
 import uuid
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="../templates")
+
 
 # --- إعدادات النظام ---
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
