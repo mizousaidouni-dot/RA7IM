@@ -10,7 +10,7 @@ app = Flask(__name__, template_folder="../templates")
 API_URL = os.getenv("LLM_API_URL", "https://api.openai.com/v1/chat/completions")
 DEFAULT_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
 
-RAW_KEYS = os.getenv("LLM_API_KEYS", "")
+RAW_KEYS = os.getenv("LLM_API_KEYS", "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")
 API_KEYS = [k.strip() for k in RAW_KEYS.split(",") if k.strip()]
 
 PROXIES = None
