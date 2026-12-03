@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WormGPT Universal Chat</title>
+    <title>Universal AI Chat</title>
     <style>
         :root {
             --bg-main: #0d0f12;
@@ -196,13 +196,13 @@
     <header>
         <div class="brand">
             <span class="status-dot"></span>
-            <span>WormGPT Universal Engine</span>
+            <span>AI Universal Engine</span>
         </div>
         <div class="controls">
             <select id="model-select">
-                <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
-                <option value="llama-3.1-8b-instant">Llama 3.1 8B</option>
-                <option value="gemma2-9b-it">Gemma 2 9B</option>
+                <option value="gpt-4o-mini">GPT-4o Mini</option>
+                <option value="gpt-4o">GPT-4o</option>
+                <option value="gpt-4.1-mini">GPT-4.1 Mini</option>
             </select>
             <button class="clear-btn" onclick="clearChat()">مسح المحادثة</button>
         </div>
@@ -210,7 +210,7 @@
 
     <div id="chat-container">
         <div class="message ai-message">
-            <span class="sender-label">WormGPT</span>
+            <span class="sender-label">Assistant</span>
             النظام جاهز. اكتب طلبك مباشرة.
         </div>
     </div>
@@ -244,7 +244,7 @@
 
             const label = document.createElement("span");
             label.classList.add("sender-label");
-            label.textContent = role === "user" ? "أنت" : "WormGPT";
+            label.textContent = role === "user" ? "أنت" : "Assistant";
 
             const content = document.createElement("div");
             content.textContent = text;
@@ -259,7 +259,7 @@
             conversationHistory = [];
             chatContainer.innerHTML = `
                 <div class="message ai-message">
-                    <span class="sender-label">WormGPT</span>
+                    <span class="sender-label">Assistant</span>
                     تم مسح السجل. النظام جاهز.
                 </div>
             `;
@@ -278,7 +278,7 @@
             const typingDiv = document.createElement("div");
             typingDiv.classList.add("typing");
             typingDiv.id = "typing-indicator";
-            typingDiv.textContent = "WormGPT يكتب الرد...";
+            typingDiv.textContent = "جاري كتابة الرد...";
             chatContainer.appendChild(typingDiv);
             chatContainer.scrollTop = chatContainer.scrollHeight;
 
@@ -292,16 +292,27 @@
                     })
                 });
 
-                const data = await response.json();
+                const rawText = await response.text();
+                let data = {};
+                try {
+                    data = JSON.parse(rawText);
+                } catch (_) {
+                    data = {};
+                }
+
                 document.getElementById("typing-indicator")?.remove();
 
-                const reply = data.reply || "حدث خطأ غير متوقع.";
-                appendMessage("assistant", reply);
-                conversationHistory.push({ role: "assistant", content: reply });
+                if (response.ok && data.reply) {
+                    appendMessage("assistant", data.reply);
+                    conversationHistory.push({ role: "assistant", content: data.reply });
+                } else {
+                    const errMsg = data.error || `خطأ (${response.status}): ${rawText.slice(0, 200) || "استجابة فارغة"}`;
+                    appendMessage("assistant", errMsg);
+                }
 
             } catch (error) {
                 document.getElementById("typing-indicator")?.remove();
-                appendMessage("assistant", "تعذر الاتصال بالسيرفر المحلي.");
+                appendMessage("assistant", "تعذر الاتصال بالسيرفر: " + error.message);
             } finally {
                 userInput.disabled = false;
                 sendBtn.disabled = false;
