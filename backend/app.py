@@ -9,7 +9,7 @@ app = Flask(__name__, template_folder="../templates")
 
 # --- إعدادات النظام ---
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
-API_KEY = "YOUR_API_KEY_HERE"
+API_KEY = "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"
 
 # بروكسي (اختياري)
 PROXIES = {
