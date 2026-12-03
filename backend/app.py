@@ -7,10 +7,13 @@ import requests
 
 app = Flask(__name__, template_folder="../templates")
 
-API_URL = os.getenv("LLM_API_URL", "https://api.openai.com/v1/chat/completions")
-DEFAULT_MODEL = os.getenv("LLM_MODEL", "gpt-4o-mini")
+API_URL = os.getenv("LLM_API_URL", "https://api.openai.com/v1/responses")
+DEFAULT_MODEL = os.getenv("LLM_MODEL", "gpt-6-luna")
 
-RAW_KEYS = os.getenv("LLM_API_KEYS", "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")
+RAW_KEYS = os.getenv(
+    "LLM_API_KEYS",
+    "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",
+)
 API_KEYS = [k.strip() for k in RAW_KEYS.split(",") if k.strip()]
 
 PROXIES = None
@@ -52,6 +55,38 @@ def clean_messages(messages_history, max_items=10):
     return cleaned
 
 
+def extract_response_text(data):
+    if not isinstance(data, dict):
+        return None
+
+    if isinstance(data.get("output_text"), str) and data["output_text"].strip():
+        return data["output_text"].strip()
+
+    output = data.get("output")
+    if isinstance(output, list):
+        parts = []
+        for item in output:
+            if not isinstance(item, dict):
+                continue
+            content_list = item.get("content")
+            if isinstance(content_list, list):
+                for block in content_list:
+                    if isinstance(block, dict):
+                        text = block.get("text")
+                        if isinstance(text, str) and text.strip():
+                            parts.append(text.strip())
+        if parts:
+            return "\n".join(parts)
+
+    choices = data.get("choices")
+    if isinstance(choices, list) and choices:
+        content = (choices[0].get("message") or {}).get("content")
+        if isinstance(content, str) and content.strip():
+            return content.strip()
+
+    return None
+
+
 def ask_ai(messages_history, model=DEFAULT_MODEL, max_retries=3):
     if not API_KEYS:
         return {"error": "لم يتم ضبط مفتاح API في متغير البيئة LLM_API_KEYS.", "status": 500}
@@ -60,13 +95,23 @@ def ask_ai(messages_history, model=DEFAULT_MODEL, max_retries=3):
     if not cleaned:
         return {"error": "سجل الرسائل غير صالح أو فارغ.", "status": 400}
 
-    payload = {
-        "model": model,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + cleaned,
-        "temperature": 0.7,
-        "max_tokens": 1500,
-        "stream": False,
-    }
+    use_responses_api = "/responses" in API_URL
+    if use_responses_api:
+        payload = {
+            "model": model,
+            "instructions": SYSTEM_PROMPT,
+            "input": cleaned,
+            "max_output_tokens": 1500,
+            "store": True,
+        }
+    else:
+        payload = {
+            "model": model,
+            "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + cleaned,
+            "temperature": 0.7,
+            "max_tokens": 1500,
+            "stream": False,
+        }
 
     last_error = "خطأ غير معروف"
     last_status = 502
@@ -89,11 +134,9 @@ def ask_ai(messages_history, model=DEFAULT_MODEL, max_retries=3):
 
             if response.status_code == 200:
                 data = response.json()
-                choices = data.get("choices") or []
-                if choices and isinstance(choices[0], dict):
-                    content = (choices[0].get("message") or {}).get("content")
-                    if isinstance(content, str) and content.strip():
-                        return {"reply": content, "status": 200}
+                content = extract_response_text(data)
+                if content:
+                    return {"reply": content, "status": 200}
                 return {"error": "استجابة API جاءت ببنية غير متوقعة.", "status": 502}
 
             if response.status_code == 401:
@@ -103,7 +146,13 @@ def ask_ai(messages_history, model=DEFAULT_MODEL, max_retries=3):
                 return {"error": "تم رفض الوصول من OpenAI (403).", "status": 403}
 
             if response.status_code == 429:
-                last_error = "تم تجاوز حد الطلبات أو الرصيد في OpenAI (429)."
+                err_detail = ""
+                try:
+                    err_json = response.json()
+                    err_detail = (err_json.get("error") or {}).get("message") or ""
+                except ValueError:
+                    err_detail = response.text[:200]
+                last_error = f"تم تجاوز حد الطلبات أو الرصيد في OpenAI (429): {err_detail}".strip(": ")
                 last_status = 429
                 time.sleep(min((2 ** attempt) + random.uniform(0.2, 0.8), 6))
                 continue
